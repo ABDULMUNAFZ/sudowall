@@ -5,6 +5,7 @@ import { criblCommand, criblSectionFromConfig } from './cribl-cmd.js';
 import { demoCommand, openBrowser } from './demo.js';
 import { quickDemoCommand } from './quick-demo.js';
 import { setupCommand } from './setup-cmd.js';
+import { simulateCommand } from './simulate-cmd.js';
 import { graphCommand, incidentCommand } from './incident-cmd.js';
 import { initCommand } from './init-cmd.js';
 import { protectCommand } from './protect-cmd.js';
@@ -68,6 +69,9 @@ Usage:
       policy loads first. Restart your MCP client afterwards.
   sudowall observe [--config <file>]
       Go back to recording decisions without blocking anything.
+  sudowall simulate <tool> [--args '<json>'] [--read <file>]... [--server <id>] [--json]
+      What your policy decides for one call, without running anything. --read feeds a file
+      (a ticket, email or page) in as untrusted content first, to test prompt-injection rules.
   sudowall doctor [--config <file>] [--project <dir>] [--json]
       Check Node.js, the config, the policy, the mode, every agent's MCP servers and the
       ledger, and print the command that fixes each problem. Exit 1 if anything failed.
@@ -109,7 +113,8 @@ Options:
   --log-level <lvl>   debug | info | warn | error (default: info)
   --db <file>         state database (default: <state dir>/ledger.db)
   --key-dir <dir>     installation key directory (default: <config dir>)
-  --template <name>   init: policy template to copy: everyday (default), money-moving, dodo-payments
+  --template <name>   init, setup: policy template: everyday (default), money-moving, support-agent,
+                      devops-agent, dodo-payments
   --dir <dir>         init: where to write config.json and policy.yaml (default: <config dir>)
   --force             init: overwrite existing files
   --ci                demo: deny the paused call automatically and exit when done
@@ -122,7 +127,10 @@ Options:
   --project <dir>     protect, unprotect, status: project folder for .mcp.json and .cursor/mcp.json
                       (default: the current folder)
   --apply             protect, unprotect: write the change (default: show it only)
-  --json              doctor: print the checks as JSON for scripts
+  --json              doctor, simulate: print the result as JSON for scripts
+  --args <json>       simulate: the call's arguments, as a JSON object
+  --read <file>       simulate: content the agent read first (untrusted); repeatable
+  --server <id>       simulate: the server id the call goes to (default: any)
   --offline           protect: do not download the pinned package first (it must be cached)
   --format <fmt>      incident: text (default), markdown or json
   --tigergraph        incident: run the graph queries on TigerGraph instead of locally
@@ -270,6 +278,9 @@ export async function main(argv: string[]): Promise<number> {
       json: { type: 'boolean' },
       quick: { type: 'boolean' },
       enforce: { type: 'boolean' },
+      server: { type: 'string' },
+      args: { type: 'string' },
+      read: { type: 'string', multiple: true },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -335,6 +346,17 @@ export async function main(argv: string[]): Promise<number> {
   if (command === 'enforce' || command === 'observe') {
     if (positionals.length > 1) throw new UsageError(`${command} takes no arguments`);
     return modeCommand(command, { config: values.config, project: values.project });
+  }
+
+  if (command === 'simulate') {
+    if (positionals.length > 2) throw new UsageError('simulate takes one tool name');
+    return simulateCommand(positionals[1], {
+      config: values.config,
+      server: values.server,
+      args: values.args,
+      read: values.read ?? [],
+      json: values.json === true,
+    });
   }
 
   if (command === 'doctor') {

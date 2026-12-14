@@ -324,6 +324,9 @@ importers:
       '@sudowall/policy':
         specifier: workspace:*
         version: link:../policy
+      '@sudowall/provenance':
+        specifier: workspace:*
+        version: link:../provenance
       '@sudowall/web-ui':
         specifier: workspace:*
         version: link:../../apps/web-ui

@@ -37,6 +37,7 @@
     "@sudowall/graph": "workspace:*",
     "@sudowall/ledger": "workspace:*",
     "@sudowall/policy": "workspace:*",
+    "@sudowall/provenance": "workspace:*",
     "@sudowall/web-ui": "workspace:*"
   },
   "bin": {
