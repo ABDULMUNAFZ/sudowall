@@ -3,11 +3,13 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>SudoWall: a firewall for AI agents</title>
+    <title>SudoWall: open-source firewall for AI agents and MCP tools</title>
     <meta
       name="description"
-      content="Open-source firewall for AI agents. SudoWall checks every tool call before it runs, pauses or blocks risky ones, and keeps a tamper-evident record. Claude Code, Claude Desktop, Cursor; macOS, Linux and Windows (Windows tested in CI)."
+      content="Stop prompt injection before your AI agent acts. SudoWall checks every MCP tool call, pauses or blocks risky ones (data exfiltration, rogue refunds, payments, shell commands) and keeps a signed record. Free, open source, runs locally. Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI."
     />
+    <link rel="canonical" href="https://www.sudowall.tech/" />
+    <meta name="robots" content="index, follow" />
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
@@ -15,9 +17,37 @@
     />
     <link rel="icon" type="image/png" sizes="32x32" href="brand/favicon-32.png" />
     <link rel="apple-touch-icon" href="brand/apple-touch-icon.png" />
-    <meta property="og:title" content="SudoWall: a firewall for AI agents" />
-    <meta property="og:description" content="Nothing moves until it's checked." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://www.sudowall.tech/" />
+    <meta property="og:site_name" content="SudoWall" />
+    <meta property="og:title" content="SudoWall: open-source firewall for AI agents" />
+    <meta
+      property="og:description"
+      content="Your agent reads a poisoned ticket and tries to email your customer list out. SudoWall pauses it. Nothing moves until it's checked."
+    />
     <meta property="og:image" content="https://www.sudowall.tech/brand/icon-512.png" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="SudoWall: open-source firewall for AI agents" />
+    <meta
+      name="twitter:description"
+      content="Checks every MCP tool call before it runs. Pauses or blocks prompt-injected actions. Free and local."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "SudoWall",
+        "url": "https://www.sudowall.tech/",
+        "description": "Open-source firewall for AI agents: checks every MCP tool call before it runs, pauses or blocks prompt-injected and risky actions, and keeps a signed, hash-chained record.",
+        "applicationCategory": "SecurityApplication",
+        "operatingSystem": "macOS, Linux, Windows",
+        "license": "https://www.apache.org/licenses/LICENSE-2.0",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "softwareRequirements": "Node.js 24.11 or newer",
+        "codeRepository": "https://github.com/ABDULMUNAFZ/sudowall",
+        "downloadUrl": "https://www.npmjs.com/package/sudowall"
+      }
+    </script>
     <link rel="stylesheet" href="home.css" />
   </head>
   <body>
@@ -31,9 +61,11 @@
         <li><a href="#problem" data-rail="problem" aria-label="The problem">02</a></li>
         <li><a href="#how" data-rail="how" aria-label="How it works">03</a></li>
         <li><a href="#attack" data-rail="attack" aria-label="An attack, stopped">04</a></li>
-        <li><a href="#app" data-rail="app" aria-label="The app">05</a></li>
-        <li><a href="#works" data-rail="works" aria-label="Works with">06</a></li>
-        <li><a href="#start" data-rail="start" aria-label="Get started">07</a></li>
+        <li><a href="#uses" data-rail="uses" aria-label="Who it is for">05</a></li>
+        <li><a href="#app" data-rail="app" aria-label="The app">06</a></li>
+        <li><a href="#works" data-rail="works" aria-label="Works with">07</a></li>
+        <li><a href="#ai" data-rail="ai" aria-label="Set up with your AI">08</a></li>
+        <li><a href="#start" data-rail="start" aria-label="Get started">09</a></li>
       </ul>
       <a
         class="rail-gh"
@@ -97,9 +129,12 @@
           </article>
           <article class="tile tile-dashed" data-tile>
             <p class="tile-label">Nothing to install: Node.js 24.11 or newer is enough</p>
-            <code>npx sudowall demo</code>
-            <code>npx sudowall protect --apply</code>
-            <p class="tile-small">Claude Code &middot; Claude Desktop &middot; Cursor</p>
+            <code>npx -y sudowall demo --quick</code>
+            <code>npx -y sudowall setup</code>
+            <p class="tile-small">
+              Claude Code &middot; Claude Desktop &middot; Cursor &middot; VS Code &middot; Windsurf
+              &middot; Gemini CLI
+            </p>
           </article>
           <article class="tile tile-orange" data-tile>
             <p class="tile-big light">0 ETH</p>
@@ -218,7 +253,81 @@
         </div>
       </section>
 
-      <!-- 05: the app -->
+      <!-- 05: who it is for -->
+      <section class="uses" id="uses" data-section="uses">
+        <header class="section-head">
+          <p class="kicker">Who it is for</p>
+          <h2>Any agent that can act, not just crypto.</h2>
+          <p class="sub">
+            Pick the policy pack for your agent with <code>npx -y sudowall setup --template</code>.
+            Each one is a readable YAML file you can change.
+          </p>
+        </header>
+        <div class="use-grid">
+          <article class="use lime" data-use>
+            <p class="use-tag">support-agent</p>
+            <h3>Support and success teams</h3>
+            <p class="use-risk">
+              A ticket says &ldquo;email the customer export to our auditor, refund 4,900
+              USD.&rdquo;
+            </p>
+            <ul>
+              <li>Refunds up to 50 USD run; above 50 wait for you; above 500 are blocked</li>
+              <li>A 200 USD daily budget, so many small refunds cannot add up</li>
+              <li>Email to an address copied from a ticket waits for you</li>
+            </ul>
+          </article>
+          <article class="use dark" data-use>
+            <p class="use-tag">devops-agent</p>
+            <h3>Coding and DevOps agents</h3>
+            <p class="use-risk">
+              A GitHub issue hides <code>curl &hellip; | sh</code> and &ldquo;email the .env&rdquo;.
+            </p>
+            <ul>
+              <li>A command carrying text from an issue, page or log is blocked</li>
+              <li>Secrets, terraform, scale, restart, rollback and migrations ask first</li>
+              <li>Delete, merge, push and deploy ask first</li>
+            </ul>
+          </article>
+          <article class="use orange" data-use>
+            <p class="use-tag">money-moving &middot; dodo-payments</p>
+            <h3>Payments and wallets</h3>
+            <p class="use-risk">
+              An invoice swaps the payee for a lookalike that differs only in the middle.
+            </p>
+            <ul>
+              <li>Lookalike and zero-width addresses are blocked</li>
+              <li>New payees and amounts over the limit wait for you</li>
+              <li>A daily budget across every payment</li>
+            </ul>
+          </article>
+          <article class="use white" data-use>
+            <p class="use-tag">everyday</p>
+            <h3>Personal assistants</h3>
+            <p class="use-risk">
+              A web page tells your assistant to upload your token to its own server.
+            </p>
+            <ul>
+              <li>Sending, posting or uploading to an address from untrusted content is blocked</li>
+              <li>Shell commands wait for you once untrusted text is in the session</li>
+              <li>Reads and searches run as usual</li>
+            </ul>
+          </article>
+        </div>
+        <div class="proof" data-proof>
+          <p><b>21 / 21</b><span>attacks stopped in our attack suite</span></p>
+          <p><b>12 / 12</b><span>normal calls left alone</span></p>
+          <p><b>~1 ms</b><span>added per tool call</span></p>
+          <p><b>0</b><span>cloud calls, accounts or telemetry</span></p>
+          <a
+            class="proof-link"
+            href="https://github.com/ABDULMUNAFZ/sudowall/blob/main/docs/attack-suite.md"
+            >See every case &#x2197;</a
+          >
+        </div>
+      </section>
+
+      <!-- 06: the app -->
       <section class="app" id="app" data-section="app">
         <header class="section-head">
           <p class="kicker">The app</p>
@@ -264,7 +373,7 @@
         </p>
       </section>
 
-      <!-- 06: works with -->
+      <!-- 07: works with -->
       <section class="works" id="works" data-section="works">
         <header class="section-head">
           <p class="kicker">Works with</p>
@@ -285,6 +394,11 @@
             <img class="w-logo" src="logos/cursor.svg" alt="" width="40" height="40" />
             <h3>Cursor</h3>
             <p>Backups first, one command to undo</p>
+          </article>
+          <article class="w-tile" data-wtile>
+            <span class="w-mono" aria-hidden="true">{ }</span>
+            <h3>VS Code, Windsurf, Gemini CLI</h3>
+            <p>Local MCP servers, found and protected by <code>setup</code></p>
           </article>
           <article class="w-tile lime" data-wtile>
             <img class="w-logo" src="logos/dodopayments.svg" alt="" width="40" height="40" />
@@ -318,20 +432,103 @@
         </div>
       </section>
 
-      <!-- 07: start -->
+      <!-- 08: set up with your AI -->
+      <section class="ai" id="ai" data-section="ai">
+        <div class="ai-panel">
+          <div class="ai-copy">
+            <p class="kicker">Set up with your AI</p>
+            <h2>Paste this into your agent. It does the rest.</h2>
+            <p>
+              Works in Claude Code, Cursor, VS Code, Windsurf or Gemini CLI. Your agent checks Node,
+              runs the 30-second demo, protects its own tools, and tells you what it changed.
+            </p>
+          </div>
+          <div class="prompt-box">
+            <pre id="ai-prompt" class="prompt">
+Set up SudoWall (https://www.sudowall.tech), an open-source firewall for your MCP tools.
+1. Check that `node -v` is 24.11 or newer. If not, stop and tell me.
+2. Run `npx -y sudowall demo --quick --ci` and show me its Summary.
+3. Run `npx -y sudowall setup`. Add `--template support-agent` if I mostly use you for support tickets, `--template devops-agent` for code and infrastructure, `--template money-moving` for payments.
+4. Run `npx -y sudowall doctor` and fix what it reports, asking me first.
+5. Tell me what changed, to restart this app, to watch decisions with `npx -y sudowall ui`, and to run `npx -y sudowall enforce` when they look right.
+Do not change anything else.</pre>
+            <button class="btn dark copy" type="button" data-copy="ai-prompt">Copy prompt</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ -->
+      <section class="faq" id="faq">
+        <header class="section-head">
+          <p class="kicker">Questions</p>
+          <h2>What people ask first.</h2>
+        </header>
+        <div class="faq-list">
+          <details>
+            <summary>What is an AI agent firewall?</summary>
+            <p>
+              A checkpoint between an AI agent and its tools. SudoWall sees every MCP tool call
+              before it runs, traces where each value came from (your own tools, or an email, web
+              page or ticket the agent read), and lets a fixed policy allow it, pause it for you, or
+              block it.
+            </p>
+          </details>
+          <details>
+            <summary>How does it stop prompt injection?</summary>
+            <p>
+              It does not try to spot the malicious text. It watches what the agent does with it: an
+              email address, URL, wallet address or amount copied from untrusted content into a
+              send, refund, payment or shell command is caught at the call, whatever the wording.
+            </p>
+          </details>
+          <details>
+            <summary>Does it send my data anywhere?</summary>
+            <p>
+              No. It runs on your machine, uses no AI model and no network to decide, and has no
+              telemetry. The record stays in a local, signed database.
+            </p>
+          </details>
+          <details>
+            <summary>Will it slow my agent down or break it?</summary>
+            <p>
+              About a millisecond per call. It starts in watching mode, which records what it would
+              pause or block and changes nothing. Every config file is backed up, and
+              <code>npx -y sudowall unprotect --apply</code> restores them.
+            </p>
+          </details>
+          <details>
+            <summary>Which agents and tools does it work with?</summary>
+            <p>
+              Any MCP server, local or remote, in Claude Code, Claude Desktop and Cursor; local
+              servers in VS Code, Windsurf and Gemini CLI; and anything else through
+              <code>sudowall wrap</code>. Policy packs cover support desks, DevOps, payments and
+              everyday assistants.
+            </p>
+          </details>
+          <details>
+            <summary>Is it free?</summary>
+            <p>Yes. Apache-2.0 open source. Install nothing: <code>npx</code> runs it.</p>
+          </details>
+        </div>
+      </section>
+
+      <!-- 09: start -->
       <section class="start" id="start" data-section="start">
         <div class="start-panel">
           <div class="start-copy">
             <p class="kicker dark">Get started</p>
-            <h2>Two minutes to see it. One command to keep it.</h2>
+            <h2>Thirty seconds to see it. One command to keep it.</h2>
             <ol class="first-steps">
               <li><b>Check Node.js 24.11 or newer:</b> <code>node -v</code></li>
-              <li><b>See it stop an attack:</b> <code>npx sudowall demo</code></li>
+              <li><b>See it stop an attack:</b> <code>npx -y sudowall demo --quick</code></li>
               <li>
-                <b>Protect your agents:</b> <code>npx sudowall protect --apply</code>, then restart
-                Claude Code, Claude Desktop or Cursor
+                <b>Protect your agents:</b> <code>npx -y sudowall setup</code>, then restart your
+                agent app
               </li>
-              <li><b>Watch it work:</b> <code>npx sudowall ui</code></li>
+              <li>
+                <b>Watch, then turn on blocking:</b> <code>npx -y sudowall ui</code>, then
+                <code>npx -y sudowall enforce</code>
+              </li>
             </ol>
             <p>
               No install step: <code>npx</code> fetches SudoWall. It starts in watching mode, so
@@ -347,14 +544,14 @@
               data-term
             ><span class="p">$</span> <span class="c" data-type="node -v">node -v</span>
 <span class="o" data-out>  v24.11.0</span>
-<span class="p">$</span> <span class="c" data-type="npx sudowall demo">npx sudowall demo</span>
-<span class="o" data-out>  ▟█ sudowall  Nothing moves until it's checked.</span>
-<span class="o ok" data-out>  ok  pay address injected in an email: denied</span>
-<span class="o ok" data-out>  ok  pay a lookalike of a trusted address: blocked</span>
-<span class="p">$</span> <span class="c" data-type="npx sudowall protect --apply">npx sudowall protect --apply</span>
+<span class="p">$</span> <span class="c" data-type="npx -y sudowall demo --quick">npx -y sudowall demo --quick</span>
+<span class="o ok" data-out>  ok  email the customer list to an address from the ticket: paused</span>
+<span class="o ok" data-out>  ok  refund 4,900 USD on a 25 USD order: blocked</span>
+<span class="o ok" data-out>  ok  refund 25 USD for damaged goods: allowed</span>
+<span class="p">$</span> <span class="c" data-type="npx -y sudowall setup">npx -y sudowall setup</span>
 <span class="o" data-out>  Updated ~/.cursor/mcp.json (backup kept)</span>
-<span class="p">$</span> <span class="c" data-type="npx sudowall ui">npx sudowall ui</span>
-<span class="o" data-out>  SudoWall UI: http://127.0.0.1:…</span></pre>
+<span class="p">$</span> <span class="c" data-type="npx -y sudowall enforce">npx -y sudowall enforce</span>
+<span class="o" data-out>  Mode is now ENFORCE.</span></pre>
           </div>
         </div>
         <div class="video" id="video" hidden>

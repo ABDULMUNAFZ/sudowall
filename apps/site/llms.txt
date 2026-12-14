@@ -1,0 +1,31 @@
+# SudoWall
+
+> SudoWall is an open-source (Apache-2.0) firewall for AI agents. It sits between an agent and its MCP tools, checks every tool call before it runs, pauses or blocks risky ones with a fixed policy (no AI judge, no network calls, no telemetry), and keeps a signed, hash-chained record of every decision. It runs locally with Node.js 24.11 or newer, through npx.
+
+It stops prompt injection by watching what the agent does, not what the text says: an email address, URL, wallet address or amount copied from untrusted content (an email, web page, ticket or issue) into a send, refund, payment, upload or shell command is paused or blocked at the call.
+
+## Set it up
+
+- See it work in 30 seconds: `npx -y sudowall demo --quick`
+- Protect every agent app on this computer (Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI): `npx -y sudowall setup` (add `--template support-agent`, `devops-agent`, `money-moving`, `dodo-payments` or `everyday`)
+- Check the setup and get exact fixes: `npx -y sudowall doctor`
+- Turn blocking on after watching: `npx -y sudowall enforce`
+- Test a call before it happens: `npx -y sudowall simulate <tool> --args '<json>' [--read <untrusted file>]`
+- Watch decisions and approve paused calls: `npx -y sudowall ui`
+- Undo: `npx -y sudowall unprotect --apply`
+
+## Prompt for an AI agent to set it up
+
+Set up SudoWall (https://www.sudowall.tech), an open-source firewall for your MCP tools. 1. Check that `node -v` is 24.11 or newer. If not, stop and tell me. 2. Run `npx -y sudowall demo --quick --ci` and show me its Summary. 3. Run `npx -y sudowall setup` (add `--template support-agent` for support tickets, `--template devops-agent` for code and infrastructure, `--template money-moving` for payments). 4. Run `npx -y sudowall doctor` and fix what it reports, asking me first. 5. Tell me what changed, to restart this app, to watch decisions with `npx -y sudowall ui`, and to run `npx -y sudowall enforce` when they look right. Do not change anything else.
+
+## Docs
+
+- [Get started](https://www.sudowall.tech/get-started.html): setup, policies, approvals, incidents
+- [A real agent run](https://www.sudowall.tech/real-run.html): Claude Code with a poisoned email, through SudoWall
+- [Source and README](https://github.com/ABDULMUNAFZ/sudowall)
+- [Policy language](https://github.com/ABDULMUNAFZ/sudowall/blob/main/docs/policy-dsl.md)
+- [Policy templates](https://github.com/ABDULMUNAFZ/sudowall/blob/main/docs/policy-templates.md)
+- [Attack suite results](https://github.com/ABDULMUNAFZ/sudowall/blob/main/docs/attack-suite.md)
+- [Threat model](https://github.com/ABDULMUNAFZ/sudowall/blob/main/docs/threat-model.md)
+- [Security policy](https://github.com/ABDULMUNAFZ/sudowall/blob/main/SECURITY.md)
+- [npm package](https://www.npmjs.com/package/sudowall)
