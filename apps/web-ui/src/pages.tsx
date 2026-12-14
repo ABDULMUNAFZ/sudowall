@@ -287,8 +287,8 @@ export function Agents({ product }: PageProps) {
       <header className="page-head">
         <h1>Your agents</h1>
         <p className="muted">
-          The MCP servers configured in Claude Code, Claude Desktop and Cursor on this computer, and
-          whether each one runs through SudoWall.
+          The MCP servers configured in Claude Code, Claude Desktop, Cursor, VS Code, Windsurf and
+          Gemini CLI on this computer, and whether each one runs through SudoWall.
         </p>
       </header>
       {agents === undefined || product === null ? (
@@ -298,7 +298,7 @@ export function Agents({ product }: PageProps) {
       ) : (
         <>
           {agents.clients.length === 0 && (
-            <p className="muted">No Claude Code, Claude Desktop or Cursor config found.</p>
+            <p className="muted">No MCP config found for any supported agent app.</p>
           )}
           {agents.clients.map((c) => (
             <section key={c.file} className="card agent">
@@ -556,7 +556,7 @@ export function Integrations({ product }: PageProps) {
       </header>
       <div className="grid">
         <Integration
-          name="Claude Code, Claude Desktop, Cursor"
+          name="Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI"
           status={
             protectedCount > 0
               ? `${count(protectedCount, 'server', 'servers')} protected`

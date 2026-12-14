@@ -6,7 +6,7 @@ import { loadPolicyFile } from '@sudowall/policy';
 import { ledgerCommand } from './ledger-cmd.js';
 import { effectiveMode, readMode } from './mode.js';
 import { nodeVersionProblem } from './node-version.js';
-import { CLIENTS, planAll, type ClientId } from './protect.js';
+import { CLIENTS, planAll, CLIENT_NAMES } from './protect.js';
 
 type Level = 'ok' | 'warn' | 'fail';
 interface Check {
@@ -17,11 +17,7 @@ interface Check {
   fix?: string;
 }
 
-const NAMES: Record<ClientId, string> = {
-  'claude-code': 'Claude Code',
-  'claude-desktop': 'Claude Desktop',
-  cursor: 'Cursor',
-};
+const NAMES = CLIENT_NAMES;
 const MARK: Record<Level, string> = { ok: 'ok  ', warn: 'WARN', fail: 'FAIL' };
 const q = (s: string): string =>
   /^[\w@%+=:,./~-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -125,16 +121,24 @@ export async function doctorCommand(flags: {
 
   // 5. Agents: which MCP servers run through a gate, and in which mode.
   try {
-    const { plans } = planAll(CLIENTS, 'protect', {
+    const { plans, skipped } = planAll(CLIENTS, 'protect', {
       version: GATEWAY_VERSION,
       config,
       ...(flags.project === undefined ? {} : { project: flags.project }),
     });
-    if (plans.length === 0) {
+    for (const s of skipped) {
+      add({
+        name: NAMES[s.client],
+        level: 'warn',
+        detail: `${s.file} is not plain JSON (comments?), so SudoWall cannot read or protect it`,
+        fix: 'Wrap its servers by hand: npx -y sudowall wrap --config <config> -- <server command>',
+      });
+    }
+    if (plans.length === 0 && skipped.length === 0) {
       add({
         name: 'Agents',
         level: 'warn',
-        detail: 'no Claude Code, Claude Desktop or Cursor MCP config found',
+        detail: `no MCP config found for ${CLIENTS.map((c) => NAMES[c]).join(', ')}`,
         fix: 'Add an MCP server to your agent, then run: npx -y sudowall setup',
       });
     }

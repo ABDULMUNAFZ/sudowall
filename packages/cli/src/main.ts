@@ -43,8 +43,9 @@ Usage:
   sudowall setup [--template <name>] [--enforce] [--client <name>] [--project <dir>]
       The one command to protect your agent: creates a config with a policy template
       (everyday, money-moving, support-agent, devops-agent, dodo-payments) if there is none,
-      puts every MCP server of Claude Code, Claude Desktop and Cursor behind the gate (backed
-      up first), and with --enforce turns blocking on. Undo: sudowall unprotect --apply.
+      puts every MCP server of Claude Code, Claude Desktop, Cursor, VS Code, Windsurf and
+      Gemini CLI behind the gate (each file backed up first), and with --enforce turns
+      blocking on. Undo: sudowall unprotect --apply.
   sudowall demo --quick [--ci]
       30-second demo, nothing to install: a scripted support agent reads a ticket with a
       hidden prompt injection and tries to email the customer list out and refund 4,900 USD.
@@ -56,9 +57,10 @@ Usage:
   sudowall init [--template <name>] [--dir <dir>] [--force]
       Write a starter config (observe mode) and a policy template to your config directory.
   sudowall protect [--client <name>] [--project <dir>] [--config <file>] [--apply] [--offline]
-      Put the gate in front of the MCP servers configured in Claude Code, Claude Desktop and
-      Cursor. Without --apply it only shows what it would change; with --apply it backs each
-      file up first. Clients: claude-code, claude-desktop, cursor, all (default).
+      Put the gate in front of the MCP servers configured in Claude Code, Claude Desktop,
+      Cursor, VS Code, Windsurf and Gemini CLI. Without --apply it only shows what it would
+      change; with --apply it backs each file up first. Clients: claude-code, claude-desktop, cursor, vscode, windsurf,
+      gemini-cli, all (default).
   sudowall unprotect [--client <name>] [--project <dir>] [--apply]
       Restore the original server entries.
   sudowall status [--client <name>] [--project <dir>] [--config <file>]
@@ -123,7 +125,8 @@ Options:
   --keep              demo: keep the demo's temporary files
   --no-open           demo: do not open the approval UI in a browser
   --approval-timeout <s>  demo: seconds the paused payment waits for you (default 300)
-  --client <name>     protect, unprotect, status: claude-code, claude-desktop, cursor or all
+  --client <name>     protect, unprotect, status, setup: claude-code, claude-desktop, cursor,
+                      vscode, windsurf, gemini-cli or all
   --project <dir>     protect, unprotect, status: project folder for .mcp.json and .cursor/mcp.json
                       (default: the current folder)
   --apply             protect, unprotect: write the change (default: show it only)

@@ -10,7 +10,7 @@ import { GATEWAY_VERSION, type ProductProvider } from '@sudowall/gateway';
 import { loadPolicyFile, type Rule } from '@sudowall/policy';
 import { activityAt, type Activity } from './activity.js';
 import { templateNames } from './assets.js';
-import { CLIENTS, planAll, type ClientId } from './protect.js';
+import { CLIENTS, planAll, CLIENT_NAMES } from './protect.js';
 
 /** What the local app's pages show besides decisions and approvals. Plain JSON. */
 export interface ProductInfo {
@@ -56,11 +56,7 @@ export interface ProductInfo {
   };
 }
 
-const NAMES: Record<ClientId, string> = {
-  'claude-code': 'Claude Code',
-  'claude-desktop': 'Claude Desktop',
-  cursor: 'Cursor',
-};
+const NAMES = CLIENT_NAMES;
 
 const tilde = (p: string) => {
   const h = homedir();

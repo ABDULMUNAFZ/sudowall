@@ -20,16 +20,46 @@ import { basename, dirname, join, resolve } from 'node:path';
  * one. Remote (url) servers are reported, not changed: the gate cannot sit in front of them yet.
  */
 
-export type ClientId = 'claude-code' | 'claude-desktop' | 'cursor';
-export const CLIENTS: readonly ClientId[] = ['claude-code', 'claude-desktop', 'cursor'];
+export type ClientId =
+  'claude-code' | 'claude-desktop' | 'cursor' | 'vscode' | 'windsurf' | 'gemini-cli';
+export const CLIENTS: readonly ClientId[] = [
+  'claude-code',
+  'claude-desktop',
+  'cursor',
+  'vscode',
+  'windsurf',
+  'gemini-cli',
+];
+
+/** Display names of the clients. */
+export const CLIENT_NAMES: Record<ClientId, string> = {
+  'claude-code': 'Claude Code',
+  'claude-desktop': 'Claude Desktop',
+  cursor: 'Cursor',
+  vscode: 'VS Code',
+  windsurf: 'Windsurf',
+  'gemini-cli': 'Gemini CLI',
+};
+
+/**
+ * Clients whose remote (url) entries are bridged through `mcp-remote`. The others name remote
+ * servers with their own keys (`serverUrl`, `httpUrl`) or transports, so their remote entries are
+ * reported and left alone.
+ */
+const REMOTE_BRIDGE: ReadonlySet<ClientId> = new Set(['claude-code', 'claude-desktop', 'cursor']);
+
+/** The key holding the servers: VS Code's `.vscode/mcp.json` uses `servers`. */
+const serversKey = (client: ClientId) => (client === 'vscode' ? 'servers' : 'mcpServers');
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** One `mcpServers` object inside one config file. */
+/** One `mcpServers` (or VS Code `servers`) object inside one config file. */
 export interface ServerGroup {
   client: ClientId;
   file: string;
+  /** The key of the servers object: `mcpServers`, or `servers` for VS Code. */
+  key: string;
   /** Where the group sits in the file: [] for top-level, ['projects', '/path'] for Claude Code local scope. */
   at: string[];
   scope: string;
@@ -85,6 +115,17 @@ export function configFiles(
         { file: join(home, '.cursor', 'mcp.json'), scope: 'global' },
         { file: join(project, '.cursor', 'mcp.json'), scope: 'project' },
       ];
+    case 'vscode':
+      // The workspace file. The user-profile file lives in VS Code's own settings folder,
+      // whose location depends on the profile; it is not changed.
+      return [{ file: join(project, '.vscode', 'mcp.json'), scope: 'project' }];
+    case 'windsurf':
+      return [{ file: join(home, '.codeium', 'windsurf', 'mcp_config.json'), scope: 'global' }];
+    case 'gemini-cli':
+      return [
+        { file: join(home, '.gemini', 'settings.json'), scope: 'user' },
+        { file: join(project, '.gemini', 'settings.json'), scope: 'project' },
+      ];
   }
 }
 
@@ -96,24 +137,25 @@ export function serverGroups(
   doc: Json,
 ): ServerGroup[] {
   const groups: ServerGroup[] = [];
-  if (isObj(doc['mcpServers'])) {
-    groups.push({ client, file, at: [], scope: scope === 'user and local' ? 'user' : scope });
+  const key = serversKey(client);
+  if (isObj(doc[key])) {
+    groups.push({ client, file, key, at: [], scope: scope === 'user and local' ? 'user' : scope });
   }
   if (client === 'claude-code' && isObj(doc['projects'])) {
     for (const [path, p] of Object.entries(doc['projects'])) {
       if (isObj(p) && isObj(p['mcpServers'])) {
-        groups.push({ client, file, at: ['projects', path], scope: `local: ${path}` });
+        groups.push({ client, file, key, at: ['projects', path], scope: `local: ${path}` });
       }
     }
   }
   return groups;
 }
 
-function groupServers(doc: Json, at: string[]): Json {
+function groupServers(doc: Json, group: ServerGroup): Json {
   let cur: unknown = doc;
-  for (const k of at) cur = isObj(cur) ? cur[k] : undefined;
-  const servers = isObj(cur) ? cur['mcpServers'] : undefined;
-  if (!isObj(servers)) throw new Error('mcpServers not found');
+  for (const k of group.at) cur = isObj(cur) ? cur[k] : undefined;
+  const servers = isObj(cur) ? cur[group.key] : undefined;
+  if (!isObj(servers)) throw new Error(`${group.key} not found`);
   return servers;
 }
 
@@ -409,7 +451,7 @@ export function planFile(
   const servers: ServerPlan[] = [];
   let changed = false;
   for (const group of serverGroups(client, file, scope, doc)) {
-    const entries = groupServers(doc, group.at);
+    const entries = groupServers(doc, group);
     for (const [name, entry] of Object.entries(entries)) {
       if (!isObj(entry)) {
         servers.push({ group, name, action: 'invalid', detail: 'entry is not an object' });
@@ -424,6 +466,17 @@ export function planFile(
             action: 'already',
             detail: describe(unwrapEntry(entry)),
             gate: gateSettings(entry),
+          });
+        } else if (
+          !REMOTE_BRIDGE.has(client) &&
+          (typeof entry['command'] !== 'string' || entry['command'] === '')
+        ) {
+          // url, serverUrl (Windsurf) or httpUrl (Gemini CLI): left alone, said so.
+          servers.push({
+            group,
+            name,
+            action: 'invalid',
+            detail: 'remote server: not protected in this client yet',
           });
         } else if (
           !isRemote(entry) &&
@@ -463,9 +516,14 @@ export function planAll(
     platform?: NodeJS.Platform;
     env?: NodeJS.ProcessEnv;
   },
-): { plans: FilePlan[]; missing: { client: ClientId; file: string }[] } {
+): {
+  plans: FilePlan[];
+  missing: { client: ClientId; file: string }[];
+  skipped: { client: ClientId; file: string; reason: string }[];
+} {
   const plans: FilePlan[] = [];
   const missing: { client: ClientId; file: string }[] = [];
+  const skipped: { client: ClientId; file: string; reason: string }[] = [];
   const seen = new Set<string>();
   for (const client of clients) {
     for (const { file, scope } of configFiles(client, o)) {
@@ -475,10 +533,17 @@ export function planAll(
         missing.push({ client, file });
         continue;
       }
-      plans.push(planFile(client, file, scope, readFileSync(file, 'utf8'), mode, o));
+      try {
+        plans.push(planFile(client, file, scope, readFileSync(file, 'utf8'), mode, o));
+      } catch (e) {
+        // VS Code and Gemini CLI allow comments in these files (JSONC); rewriting would drop
+        // them. Skip such a file and say so, instead of stopping every other client.
+        if (REMOTE_BRIDGE.has(client)) throw e;
+        skipped.push({ client, file, reason: (e as Error).message });
+      }
     }
   }
-  return { plans, missing };
+  return { plans, missing, skipped };
 }
 
 /**

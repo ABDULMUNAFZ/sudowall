@@ -635,8 +635,8 @@ describe('sudowall protect / status / unprotect (CLI, fake home)', () => {
 
   it('rejects an unknown client', () => {
     const { home, project } = fakeHome();
-    const r = run(home, project, ['protect', '--client', 'vscode']);
+    const r = run(home, project, ['protect', '--client', 'zed']);
     expect(r.code).toBe(2);
-    expect(r.stderr).toMatch(/unknown client "vscode"/);
+    expect(r.stderr).toMatch(/unknown client "zed"/);
   });
 });

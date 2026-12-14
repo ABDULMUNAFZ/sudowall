@@ -22,8 +22,8 @@ export interface SetupFlags {
 
 /**
  * `sudowall setup`: the one command to protect an agent. Writes a starter config with the chosen
- * policy template if there is none, puts every MCP server of Claude Code, Claude Desktop and
- * Cursor behind the gate (each file backed up first), and with --enforce turns blocking on.
+ * policy template if there is none, puts every MCP server of every supported agent app behind
+ * the gate (each file backed up first), and with --enforce turns blocking on.
  */
 export function setupCommand(flags: SetupFlags): number {
   const names = templateNames();

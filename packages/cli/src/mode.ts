@@ -3,7 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { defaultConfigDir } from '@sudowall/gateway';
 import { loadPolicyFile } from '@sudowall/policy';
 import { RuntimeError } from './errors.js';
-import { CLIENTS, planAll, type ClientId, type GateSettings } from './protect.js';
+import { CLIENTS, planAll, type GateSettings, CLIENT_NAMES } from './protect.js';
 
 export type Mode = 'observe' | 'enforce';
 
@@ -59,11 +59,7 @@ export function writeMode(configPath: string, mode: Mode): void {
 }
 
 const out = (s = '') => process.stdout.write(`${s}\n`);
-const NAMES: Record<ClientId, string> = {
-  'claude-code': 'Claude Code',
-  'claude-desktop': 'Claude Desktop',
-  cursor: 'Cursor',
-};
+const NAMES = CLIENT_NAMES;
 const q = (s: string): string =>
   /^[\w@%+=:,./~-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
 

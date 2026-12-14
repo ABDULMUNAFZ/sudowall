@@ -13,7 +13,14 @@ import { activityAt, describeActivity } from './activity.js';
 import { RuntimeError, UsageError } from './errors.js';
 import { writeStarterConfig } from './init-cmd.js';
 import { effectiveMode, readMode, type Mode } from './mode.js';
-import { CLIENTS, applyPlan, planAll, type Action, type ClientId } from './protect.js';
+import {
+  CLIENTS,
+  applyPlan,
+  planAll,
+  type Action,
+  type ClientId,
+  CLIENT_NAMES,
+} from './protect.js';
 
 export interface ProtectFlags {
   client: string | undefined;
@@ -74,11 +81,7 @@ function prefetch(version: string): void {
 }
 
 const out = (s = '') => process.stdout.write(`${s}\n`);
-const NAMES: Record<ClientId, string> = {
-  'claude-code': 'Claude Code',
-  'claude-desktop': 'Claude Desktop',
-  cursor: 'Cursor',
-};
+const NAMES = CLIENT_NAMES;
 const LABEL: Record<Action, string> = {
   wrap: 'will protect',
   unwrap: 'will unprotect',
@@ -117,7 +120,7 @@ export function protectCommand(
   const clients = clientsFrom(flags.client);
   const config = resolve(flags.config ?? join(defaultConfigDir(), 'config.json'));
   const planMode = mode === 'unprotect' ? 'unprotect' : 'protect';
-  const { plans, missing } = planAll(clients, planMode, {
+  const { plans, missing, skipped } = planAll(clients, planMode, {
     version: GATEWAY_VERSION,
     config,
     ...(flags.project === undefined ? {} : { project: flags.project }),
@@ -148,7 +151,14 @@ export function protectCommand(
   }
   const found = new Set(plans.map((p) => p.client));
   const none = clients.filter((c) => !found.has(c));
-  if (none.length > 0) out(`No config found for: ${none.map((c) => NAMES[c]).join(', ')}.`);
+  for (const s of skipped) {
+    out(
+      `Skipped ${NAMES[s.client]} ${tilde(s.file)}: it is not plain JSON (comments?), so it was not changed. Put its servers behind the gate by hand: npx -y sudowall wrap --config <config> -- <server command>.`,
+    );
+  }
+  const unread = new Set(skipped.map((s) => s.client));
+  const absent = none.filter((c) => !unread.has(c));
+  if (absent.length > 0) out(`No config found for: ${absent.map((c) => NAMES[c]).join(', ')}.`);
   if (plans.length === 0) {
     out(`Looked in: ${missing.map((m) => tilde(m.file)).join(', ')}`);
     return 0;
