@@ -55,6 +55,12 @@ export interface DemoAssets {
   evmServer: string;
   /** Pinned, checksum-verified Foundry installer. */
   installFoundry: string;
+  /** Folder with the support tickets of the quick demo. */
+  tickets: string;
+  /** The support-agent policy template the quick demo policy is made from. */
+  supportTemplate: string;
+  /** Entry point of the simulated business tools MCP server (refunds, email). */
+  businessServer: string;
 }
 
 export function demoAssets(): DemoAssets {
@@ -70,6 +76,9 @@ export function demoAssets(): DemoAssets {
       filesystemServer,
       evmServer: join(HERE, 'evm-mcp.js'),
       installFoundry: join(PKG_ASSETS, 'install-foundry.sh'),
+      tickets: join(PKG_ASSETS, 'tickets'),
+      supportTemplate: join(PKG_ASSETS, 'templates', 'support-agent.yaml'),
+      businessServer: join(HERE, 'business-mcp.js'),
     };
   }
   return {
@@ -78,5 +87,8 @@ export function demoAssets(): DemoAssets {
     filesystemServer,
     evmServer: join(REPO, 'examples', 'evm-mcp', 'dist', 'index.js'),
     installFoundry: join(REPO, 'scripts', 'install-foundry.sh'),
+    tickets: join(REPO, 'demo', 'tickets'),
+    supportTemplate: join(REPO, 'packages', 'policy', 'templates', 'support-agent.yaml'),
+    businessServer: join(REPO, 'examples', 'business-mcp', 'dist', 'index.js'),
   };
 }

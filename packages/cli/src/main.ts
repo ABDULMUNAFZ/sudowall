@@ -2,7 +2,9 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { criblCommand, criblSectionFromConfig } from './cribl-cmd.js';
-import { demoCommand } from './demo.js';
+import { demoCommand, openBrowser } from './demo.js';
+import { quickDemoCommand } from './quick-demo.js';
+import { setupCommand } from './setup-cmd.js';
 import { graphCommand, incidentCommand } from './incident-cmd.js';
 import { initCommand } from './init-cmd.js';
 import { protectCommand } from './protect-cmd.js';
@@ -37,6 +39,14 @@ export const EXIT = {
 const USAGE = `SudoWall ${GATEWAY_VERSION}: a firewall for AI agents. Nothing moves until it's checked.
 
 Usage:
+  sudowall setup [--template <name>] [--enforce] [--client <name>] [--project <dir>]
+      The one command to protect your agent: creates a config with a policy template
+      (everyday, money-moving, support-agent, devops-agent, dodo-payments) if there is none,
+      puts every MCP server of Claude Code, Claude Desktop and Cursor behind the gate (backed
+      up first), and with --enforce turns blocking on. Undo: sudowall unprotect --apply.
+  sudowall demo --quick [--ci]
+      30-second demo, nothing to install: a scripted support agent reads a ticket with a
+      hidden prompt injection and tries to email the customer list out and refund 4,900 USD.
   sudowall demo [--ci] [--keep] [--no-open] [--approval-timeout <s>] [--config <file>]
       Two-minute walkthrough on a private local test chain: a scripted agent (no LLM) reads
       poisoned emails and tries three payments; you decide the paused one in the approval UI;
@@ -102,7 +112,9 @@ Options:
   --template <name>   init: policy template to copy: everyday (default), money-moving, dodo-payments
   --dir <dir>         init: where to write config.json and policy.yaml (default: <config dir>)
   --force             init: overwrite existing files
-  --ci                demo: deny the paused payment automatically and exit when done
+  --ci                demo: deny the paused call automatically and exit when done
+  --quick             demo: the 30-second business demo (no blockchain, nothing to install)
+  --enforce           setup: turn blocking on right away instead of starting in observe mode
   --keep              demo: keep the demo's temporary files
   --no-open           demo: do not open the approval UI in a browser
   --approval-timeout <s>  demo: seconds the paused payment waits for you (default 300)
@@ -256,6 +268,8 @@ export async function main(argv: string[]): Promise<number> {
       // Written by `protect` for remote servers so `unprotect` can restore them; wrap ignores it.
       'remote-entry': { type: 'string' },
       json: { type: 'boolean' },
+      quick: { type: 'boolean' },
+      enforce: { type: 'boolean' },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -282,6 +296,7 @@ export async function main(argv: string[]): Promise<number> {
       'enforce',
       'observe',
       'doctor',
+      'setup',
     ].includes(command) &&
     values.ci !== true &&
     values.json !== true
@@ -355,6 +370,18 @@ export async function main(argv: string[]): Promise<number> {
     });
   }
 
+  if (command === 'setup') {
+    if (positionals.length > 1) throw new UsageError('setup takes no arguments');
+    return setupCommand({
+      template: values.template,
+      enforce: values.enforce === true,
+      client: values.client,
+      project: values.project,
+      config: values.config,
+      offline: values.offline === true,
+    });
+  }
+
   if (command === 'demo') {
     if (positionals.length > 1) throw new UsageError('demo takes no arguments');
     const t = values['approval-timeout'];
@@ -372,6 +399,15 @@ export async function main(argv: string[]): Promise<number> {
       values.config === undefined
         ? undefined
         : criblSectionFromConfig(readConfigFile(values.config));
+    if (values.quick === true) {
+      return quickDemoCommand({
+        ci: values.ci === true,
+        keep: values.keep === true,
+        open: values['no-open'] !== true && process.stdout.isTTY,
+        openBrowser,
+        ...(approvalTimeoutSeconds === undefined ? {} : { approvalTimeoutSeconds }),
+      });
+    }
     return demoCommand({
       ...(cribl === undefined ? {} : { cribl }),
       ci: values.ci === true,

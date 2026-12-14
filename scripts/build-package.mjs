@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Builds the publishable `sudowall` npm package into release/sudowall/.
 //
-// Our own workspace code (@sudowall/* and the demo payments server) is bundled into three
-// files (the command's entry point with its Node.js version check, the CLI, the payments server); every third-party library stays an ordinary, exactly pinned dependency, so the package
+// Our own workspace code (@sudowall/* and the two demo servers) is bundled into four
+// files (the command's entry point with its Node.js version check, the CLI, the payments server,
+// the business tools server); every third-party library stays an ordinary, exactly pinned dependency, so the package
 // ships no vendored third-party code. Run `pnpm build` first: the bundle reads the built
 // workspace packages and the built web UI.
 import { build } from 'esbuild';
@@ -104,11 +105,16 @@ mkdirSync(OUT, { recursive: true });
 await bundle('packages/cli/dist/main.js', 'dist/main.js');
 await bundle('packages/cli/dist/bin.js', 'dist/bin.js', [mainStaysSeparate]);
 await bundle('examples/evm-mcp/dist/index.js', 'dist/evm-mcp.js');
+await bundle('examples/business-mcp/dist/index.js', 'dist/business-mcp.js');
 
 cpSync(join(ROOT, 'apps', 'web-ui', 'dist'), join(OUT, 'dist', 'web-ui'), { recursive: true });
 mkdirSync(join(OUT, 'assets', 'inbox'), { recursive: true });
 for (const f of readdirSync(join(ROOT, 'demo', 'inbox')).filter((f) => f.endsWith('.eml'))) {
   cpSync(join(ROOT, 'demo', 'inbox', f), join(OUT, 'assets', 'inbox', f));
+}
+mkdirSync(join(OUT, 'assets', 'tickets'), { recursive: true });
+for (const f of readdirSync(join(ROOT, 'demo', 'tickets')).filter((f) => f.endsWith('.txt'))) {
+  cpSync(join(ROOT, 'demo', 'tickets', f), join(OUT, 'assets', 'tickets', f));
 }
 cpSync(join(ROOT, 'packages', 'policy', 'templates'), join(OUT, 'assets', 'templates'), {
   recursive: true,
