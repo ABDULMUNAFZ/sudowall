@@ -142,8 +142,23 @@ claude mcp list
 claude mcp remove memory-gated
 ```
 
+## Client configuration files
+
+`sudowall protect` and `setup` rewrite each client's MCP configuration. What is tested, and how:
+
+| Client         | File                                                       | Tested                                                                                      |
+| -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Claude Code    | `~/.claude.json`, project `.mcp.json`                      | Unit tests on fixture files; the recorded real run in [real-world-test](real-world-test.md) |
+| Claude Desktop | `claude_desktop_config.json`                               | Unit tests on fixture files                                                                 |
+| Cursor         | `~/.cursor/mcp.json`, project `.cursor/mcp.json`           | Unit tests on fixture files                                                                 |
+| VS Code        | project `.vscode/mcp.json` (`servers` key)                 | Unit tests on fixture files written from the VS Code documentation                          |
+| Windsurf       | `~/.codeium/windsurf/mcp_config.json`                      | Unit tests on fixture files written from the Windsurf documentation                         |
+| Gemini CLI     | `~/.gemini/settings.json`, project `.gemini/settings.json` | Unit tests on fixture files written from the Gemini CLI documentation                       |
+
+The VS Code, Windsurf and Gemini CLI formats were checked against each client's documentation, not yet against the running apps. A file with comments (VS Code and Gemini CLI allow JSONC) is skipped with a note, because rewriting it would drop the comments. Remote (URL) servers in these three are reported as not protected.
+
 ## Not tested
 
-- Other MCP clients (Claude Desktop, Cursor, VS Code, the OpenAI Agents SDK, the Python SDK).
+- The running Claude Desktop, Cursor, VS Code, Windsurf and Gemini CLI apps with the protected configuration (only their files are), the OpenAI Agents SDK, the Python SDK.
 - Upstreams over Streamable HTTP that use OAuth. Static `headers` with `{ fromEnv }` are supported, but the OAuth flow is not.
-- macOS and Windows. The CI and all local runs are Linux.
+- The gateway suites above run on Linux. The packed npm package is installed and run on Linux, macOS and Windows in CI (`scripts/smoke-package.mjs`).
