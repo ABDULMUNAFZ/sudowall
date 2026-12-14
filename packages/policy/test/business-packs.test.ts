@@ -81,10 +81,13 @@ describe('support-agent template', () => {
     expect(c.decide('create_refund', { amount: '10', currency: 'USD' }).verdict).toBe('allow');
   });
 
-  it('blocks a refund in another currency, or with none stated', () => {
+  it('blocks a refund in another currency; one with no currency argument is not affected', () => {
     const c = support();
     expect(c.decide('issue_refund', { amount: '10', currency: 'EUR' }).verdict).toBe('block');
-    expect(c.decide('issue_refund', { amount: '10' }).verdict).toBe('block');
+    expect(c.decide('issue_refund', { amount: '10', currency: 'usd' }).verdict).toBe('allow');
+    // Refund tools that refund a charge in its own currency take no currency argument.
+    expect(c.decide('issue_refund', { amount: '10' }).verdict).toBe('allow');
+    expect(c.decide('issue_refund', { amount: '900' }).verdict).toBe('block'); // limits still apply
   });
 
   it('fails closed on an amount that is not a number', () => {

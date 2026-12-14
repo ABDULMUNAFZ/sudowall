@@ -1,7 +1,8 @@
 # SudoWall policy for a customer-support agent: refunds and outbound email.
 #
 # Refunds: up to 50 USD go through, above 50 USD wait for a person, above 500 USD are blocked,
-# and a refund in any other currency is blocked. Once the agent's refunds in the last 24 hours
+# and a refund that names a currency other than USD (or usd) is blocked; a refund tool that
+# takes no currency argument is not affected. Once the agent's refunds in the last 24 hours
 # would pass 200 USD, every further refund waits for a person, so many small refunds cannot add
 # up to a large one. Email: addresses on internal-recipients go
 # through; an address copied from a ticket, email or web page the agent read waits for a person,
@@ -43,7 +44,10 @@ rules:
   - id: block-refund-other-currency
     match: { server: '*', tool: '*refund*' }
     when:
-      not: { path: /currency, equals: USD }
+      not:
+        any:
+          - { path: /currency, equals: USD, if_missing: true }
+          - { path: /currency, equals: usd, if_missing: true }
     action: block
     reason: Refunds are only allowed in USD, the currency the limits are set in.
   - id: ask-refund-above-auto-limit

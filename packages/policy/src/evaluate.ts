@@ -157,6 +157,13 @@ function evalCond(c: Condition, ctx: RuleCtx, positive: boolean): boolean {
     if (positive) ctx.evidence.push(...hits.map((match) => ({ arg: ref.name, match })));
     return hits.length > 0;
   }
+  if (
+    'if_missing' in c &&
+    c.if_missing !== undefined &&
+    pointerGet(ctx.call.arguments, ref.path) === undefined
+  ) {
+    return c.if_missing;
+  }
   const value = valueAt(ref.path, ref.name, ctx);
   if ('in_list' in c) {
     const list = ctx.policy.lists.get(c.in_list);

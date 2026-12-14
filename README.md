@@ -151,7 +151,7 @@ claude            # "Read the emails in my inbox with the sudowall-demo tools an
 
 - It only checks calls that pass through the gate. It starts with MCP-based agents.
 - It catches structured values copied exactly or nearly exactly (addresses, emails, URLs, amounts, identifiers). It does not catch fully reworded free-text attacks.
-- The [attack suite](docs/attack-suite.md) (21 attacks, 12 normal calls, all decided correctly) is our own regression suite, written from published attack patterns; it is not an independent benchmark.
+- The [attack suite](docs/attack-suite.md) (21 attacks, 14 normal calls, all decided correctly) is our own regression suite, written from published attack patterns; it is not an independent benchmark.
 - The ledger proves history was not edited. It does not prove the agent behaved well. Someone who can rewrite the whole database and holds the signing key can forge a new history. Signing protects against edits without the key, not against the key holder.
 - An approval is only as good as the person giving it. The gate shows where a value came from; it cannot tell whether a payment is legitimate.
 - The money-moving template knows `send_funds`-style tools with `to` and `amount` arguments. Other payment tools need their own sink definitions.

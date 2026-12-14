@@ -32,6 +32,11 @@ const LabelSchema = z.enum(['user', 'trusted-tool', 'untrusted']);
 
 /** A value reference: a sink argument name (sink rules) or a JSON Pointer (other rules). */
 const Ref = { arg: z.string().optional(), path: PointerSchema.optional() };
+/**
+ * The result of a comparison when the call does not have the value (`equals`, `glob`, `in_list`
+ * only). Without it a missing value is a MISSING_ARGUMENT error, and a sink call fails closed.
+ */
+const IfMissing = { if_missing: z.boolean().optional() };
 
 const Leaf = z.union([
   z.strictObject({
@@ -46,9 +51,9 @@ const Leaf = z.union([
   }),
   z.strictObject({ ...Ref, near: z.array(NearKindSchema).min(1) }),
   z.strictObject({ session_tainted: z.literal(true) }),
-  z.strictObject({ ...Ref, in_list: IdSchema }),
-  z.strictObject({ ...Ref, equals: z.string() }),
-  z.strictObject({ ...Ref, glob: GlobSchema }),
+  z.strictObject({ ...Ref, ...IfMissing, in_list: IdSchema }),
+  z.strictObject({ ...Ref, ...IfMissing, equals: z.string() }),
+  z.strictObject({ ...Ref, ...IfMissing, glob: GlobSchema }),
   z.strictObject({ ...Ref, first_seen: z.literal(true) }),
   z.strictObject({ ...Ref, amount_gt: DecimalSchema }),
   /**
