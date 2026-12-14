@@ -40,7 +40,9 @@ describe('VS Code, Windsurf and Gemini CLI', () => {
     const file = write(join(project, '.vscode', 'mcp.json'), original);
     const { plans } = planAll(['vscode'], 'protect', { ...O, home, project });
     expect(plans[0]?.servers.map((s) => s.action)).toEqual(['wrap']);
-    applyPlan(plans[0]!);
+    const plan = plans[0];
+    if (plan === undefined) throw new Error('no plan');
+    applyPlan(plan);
     const wrapped = JSON.parse(readFileSync(file, 'utf8')) as typeof original;
     const pw = wrapped.servers.playwright as unknown as Record<string, unknown>;
     expect(pw['type']).toBe('stdio');
@@ -50,7 +52,9 @@ describe('VS Code, Windsurf and Gemini CLI', () => {
     const status = planAll(['vscode'], 'protect', { ...O, home, project });
     expect(status.plans[0]?.servers.map((s) => s.action)).toEqual(['already']);
     const undo = planAll(['vscode'], 'unprotect', { ...O, home, project });
-    applyPlan(undo.plans[0]!);
+    const undoPlan = undo.plans[0];
+    if (undoPlan === undefined) throw new Error('no plan');
+    applyPlan(undoPlan);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(original);
   });
 
