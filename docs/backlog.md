@@ -57,6 +57,7 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 
 - SBOM published with each release (`pnpm sbom --sbom-format cyclonedx`); signed artifacts and provenance attestations.
 - Reproducible builds.
+- Published package free of known advisories in demo-only dependencies (ADR 0028): bundle the demo servers' dependencies at patched versions, or replace viem in the demo payments server with two plain JSON-RPC calls, since npm ignores `overrides` from a dependency.
 
 ## Product
 
