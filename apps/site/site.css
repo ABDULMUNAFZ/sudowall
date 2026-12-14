@@ -435,3 +435,6 @@ figcaption {
     filter: invert(1);
   }
 }
+pre.prompt-text {
+  white-space: pre-wrap;
+}

@@ -2,14 +2,36 @@
 
 **An open-source firewall for AI agents. Nothing moves until it's checked.**
 
-AI agents read email, browse the web and call tools with your credentials. A hidden line in an email or a web page can trick an agent into sending data or money to an attacker (prompt injection). SudoWall sits between the agent and its MCP tools. It checks every tool call before it runs, pauses risky ones for a human or blocks them outright, and keeps a signed, hash-chained record of everything the agent did.
+AI agents read email, tickets and web pages and call tools with your credentials. A hidden line in any of them can trick an agent into emailing data out, issuing a refund, paying a stranger or running a command (prompt injection). SudoWall sits between the agent and its MCP tools. It checks every tool call before it runs, pauses risky ones for a human or blocks them outright, and keeps a signed, hash-chained record of everything the agent did.
 
-## Try it in two minutes
+## Start in three commands
 
-Requires Node.js 24.11 or newer. Runs on macOS, Linux and Windows (Windows tested in CI).
+Requires Node.js 24.11 or newer. Runs on macOS, Linux and Windows.
 
 ```sh
-npx sudowall demo
+npx -y sudowall demo --quick    # 30 s: a support agent reads a poisoned ticket; SudoWall stops it
+npx -y sudowall setup           # protect Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Gemini CLI
+npx -y sudowall doctor          # check everything; prints the exact fix for each problem
+```
+
+`setup` starts in observe mode (records, blocks nothing). Watch with `npx -y sudowall ui`, then `npx -y sudowall enforce`. Packs: `--template support-agent`, `devops-agent`, `money-moving`, `dodo-payments`, `everyday`. Test one call against your policy with `npx -y sudowall simulate <tool> --args '<json>'`.
+
+Or paste this into your AI agent:
+
+```text
+Set up SudoWall (https://www.sudowall.tech), an open-source firewall for your MCP tools.
+1. Check that `node -v` is 24.11 or newer. If not, stop and tell me.
+2. Run `npx -y sudowall demo --quick --ci` and show me its Summary.
+3. Run `npx -y sudowall setup`. Add `--template support-agent` if I mostly use you for support tickets, `--template devops-agent` for code and infrastructure, `--template money-moving` for payments.
+4. Run `npx -y sudowall doctor` and fix what it reports, asking me first.
+5. Tell me what changed, to restart this app, to watch decisions with `npx -y sudowall ui`, and to run `npx -y sudowall enforce` when they look right.
+Do not change anything else.
+```
+
+## The full payments demo
+
+```sh
+npx -y sudowall demo
 ```
 
 The demo starts a private local test chain, puts SudoWall in front of two real MCP servers (a filesystem server holding a poisoned inbox, and a testnet payments server), and runs a scripted agent (fixed tool calls, no LLM) that:
@@ -23,15 +45,15 @@ The demo starts a private local test chain, puts SudoWall in front of two real M
 
 The demo installs the pinned, checksum-verified Foundry release (Anvil) if it is missing. On Intel Macs, Anvil also needs `brew install libusb`.
 
-## Use it with your agent
+## Wrap one server by hand
 
 ```sh
-npx sudowall init
+npx -y sudowall init
 claude mcp add my-server -- npx -y sudowall wrap --config <config> -- <your server command>
-npx sudowall ui --config <config>
+npx -y sudowall ui --config <config>
 ```
 
-`init` writes a starter config in observe mode (records decisions, blocks nothing) and a policy template. Switch to `"mode": "enforce"` when the decisions look right.
+`init` writes a starter config in observe mode (records decisions, blocks nothing) and a policy template. Run `npx -y sudowall enforce --config <config>` when the decisions look right.
 
 ## How it works
 

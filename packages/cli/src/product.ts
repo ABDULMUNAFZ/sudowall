@@ -1,11 +1,16 @@
-import { chmodSync, existsSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { effectiveMode, writeMode, type Mode } from './mode.js';
+
+/** What a protected server's gate does: the same words `sudowall status` uses. */
+const gateState = (m: Mode | 'unknown') =>
+  m === 'enforce' ? 'protected' : m === 'observe' ? 'watching only' : 'config missing';
 import { GATEWAY_VERSION, type ProductProvider } from '@sudowall/gateway';
 import { loadPolicyFile, type Rule } from '@sudowall/policy';
 import { activityAt, type Activity } from './activity.js';
 import { templateNames } from './assets.js';
-import { CLIENTS, planAll, type ClientId } from './protect.js';
+import { CLIENTS, planAll, CLIENT_NAMES } from './protect.js';
 
 /** What the local app's pages show besides decisions and approvals. Plain JSON. */
 export interface ProductInfo {
@@ -33,7 +38,7 @@ export interface ProductInfo {
           file: string;
           servers: {
             name: string;
-            state: 'protected' | 'not protected' | 'skipped';
+            state: 'protected' | 'watching only' | 'config missing' | 'not protected' | 'skipped';
             remote: boolean;
             detail: string;
           }[];
@@ -51,11 +56,7 @@ export interface ProductInfo {
   };
 }
 
-const NAMES: Record<ClientId, string> = {
-  'claude-code': 'Claude Code',
-  'claude-desktop': 'Claude Desktop',
-  cursor: 'Cursor',
-};
+const NAMES = CLIENT_NAMES;
 
 const tilde = (p: string) => {
   const h = homedir();
@@ -136,7 +137,7 @@ export function productProvider(o: {
             name: s.name,
             state:
               s.action === 'already'
-                ? 'protected'
+                ? gateState(effectiveMode(s.gate, configPath ?? ''))
                 : s.action === 'wrap'
                   ? 'not protected'
                   : 'skipped',
@@ -185,14 +186,7 @@ export function productProvider(o: {
       : {
           /** Rewrites only `mode`, atomically, keeping the file's permissions. */
           setMode: (mode: 'observe' | 'enforce') => {
-            if (!existsSync(configPath)) throw new Error(`no config file at ${configPath}`);
-            const doc = readConfig(configPath);
-            doc['mode'] = mode;
-            const perms = statSync(configPath).mode & 0o777;
-            const tmp = join(dirname(configPath), `.${String(process.pid)}.sudowall-config.tmp`);
-            writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, { mode: perms });
-            chmodSync(tmp, perms);
-            renameSync(tmp, configPath);
+            writeMode(configPath, mode);
           },
         }),
   };

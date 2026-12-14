@@ -51,6 +51,24 @@
   };
   if (reveal) wrapWords(reveal);
 
+  // Copy buttons (the AI setup prompt).
+  $$('[data-copy]').forEach((btn) =>
+    btn.addEventListener('click', async () => {
+      const text = document.getElementById(btn.dataset.copy)?.textContent ?? '';
+      try {
+        await window.navigator.clipboard.writeText(text.trim());
+        btn.textContent = 'Copied';
+        btn.classList.add('done');
+      } catch {
+        btn.textContent = 'Select and copy';
+      }
+      window.setTimeout(() => {
+        btn.textContent = 'Copy prompt';
+        btn.classList.toggle('done', false);
+      }, 2200);
+    }),
+  );
+
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const gsap = window.gsap;
   if (reduced || !gsap || !window.ScrollTrigger) {
@@ -219,7 +237,29 @@
     scrollTrigger: { trigger: '.logos', start: 'top 82%' },
   });
 
-  // 07 the terminal types itself once it is visible.
+  // Who it is for: the pack cards deal in, then the proof strip and the prompt card.
+  gsap.from('[data-use]', {
+    y: 70,
+    opacity: 0,
+    rotate: (i) => (i % 2 ? 2 : -2),
+    stagger: 0.1,
+    ease: 'back.out(1.3)',
+    scrollTrigger: { trigger: '.use-grid', start: 'top 82%' },
+  });
+  gsap.from('[data-proof]', {
+    y: 40,
+    opacity: 0,
+    scrollTrigger: { trigger: '[data-proof]', start: 'top 90%' },
+  });
+  gsap.from('.prompt-box', {
+    y: 60,
+    rotate: 4,
+    opacity: 0,
+    ease: 'back.out(1.4)',
+    scrollTrigger: { trigger: '.ai-panel', start: 'top 80%' },
+  });
+
+  // The terminal types itself once it is visible.
   const term = $('[data-term]');
   if (term) {
     const typed = $$('[data-type]', term);

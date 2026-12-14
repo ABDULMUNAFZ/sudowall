@@ -3,11 +3,12 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Get started with SudoWall</title>
+    <title>Get started with SudoWall: protect your AI agent's MCP tools in one command</title>
     <meta
       name="description"
-      content="Install SudoWall, put it in front of your AI agent's MCP tools, write a policy, approve risky actions and explain any decision."
+      content="Set up SudoWall in one command: npx -y sudowall setup. Protect Claude Code, Claude Desktop, Cursor, VS Code, Windsurf and Gemini CLI from prompt injection, test a policy with simulate, approve risky actions, and check your setup with doctor."
     />
+    <link rel="canonical" href="https://www.sudowall.tech/get-started.html" />
     <meta name="referrer" content="no-referrer" />
     <meta
       http-equiv="Content-Security-Policy"
@@ -51,8 +52,8 @@
             <h2 id="needs">What you need</h2>
             <p>
               Node.js 24.11 or newer on macOS, Linux and Windows (Windows tested in CI), and an
-              agent that uses MCP tools, such as Claude Code, Claude Desktop or Cursor. SudoWall is
-              on npm as
+              agent that uses MCP tools, such as Claude Code, Claude Desktop, Cursor, VS Code,
+              Windsurf or Gemini CLI. SudoWall is on npm as
               <a href="https://www.npmjs.com/package/sudowall"><code>sudowall</code></a
               >, so every command below works with <code>npx</code> and nothing to install globally.
               Slower machines, such as an Intel Mac on battery, can add 2&ndash;3 ms per tool call.
@@ -60,8 +61,43 @@
           </div>
         </section>
 
+        <section aria-labelledby="fast">
+          <div class="prose">
+            <h2 id="fast">The fast way: three commands</h2>
+            <p>
+              See it stop an attack in 30 seconds (a support agent reads a ticket with a hidden
+              injection), then protect every agent app on this computer, then check the result.
+              Every config file is backed up first.
+            </p>
+            <pre><code>npx -y sudowall demo --quick
+npx -y sudowall setup                 # add --template support-agent, devops-agent or money-moving
+npx -y sudowall doctor                # every check, with the exact fix for each problem</code></pre>
+            <p>
+              <code>setup</code> starts in observe mode: it records what it would pause or block and
+              changes nothing for your agent. Watch the decisions in
+              <code>npx -y sudowall ui</code>, then turn blocking on with
+              <code>npx -y sudowall enforce</code>. Try a call before it happens with
+              <code
+                >npx -y sudowall simulate issue_refund --args
+                '{"amount":"900","currency":"USD"}'</code
+              >.
+            </p>
+            <h3>Or let your AI agent do it</h3>
+            <p>Paste this into Claude Code, Cursor, VS Code, Windsurf or Gemini CLI:</p>
+            <pre
+              class="prompt-text"
+            ><code>Set up SudoWall (https://www.sudowall.tech), an open-source firewall for your MCP tools.
+1. Check that `node -v` is 24.11 or newer. If not, stop and tell me.
+2. Run `npx -y sudowall demo --quick --ci` and show me its Summary.
+3. Run `npx -y sudowall setup`. Add `--template support-agent` if I mostly use you for support tickets, `--template devops-agent` for code and infrastructure, `--template money-moving` for payments.
+4. Run `npx -y sudowall doctor` and fix what it reports, asking me first.
+5. Tell me what changed, to restart this app, to watch decisions with `npx -y sudowall ui`, and to run `npx -y sudowall enforce` when they look right.
+Do not change anything else.</code></pre>
+          </div>
+        </section>
+
         <section aria-labelledby="steps">
-          <h2 id="steps">Five steps</h2>
+          <h2 id="steps">Step by step</h2>
           <ol class="howto">
             <li>
               <h3>See it work first</h3>
@@ -85,9 +121,10 @@
             <li>
               <h3>Protect the agents you already use</h3>
               <p>
-                One command finds the MCP servers configured in Claude Code, Claude Desktop and
-                Cursor. Without <code>--apply</code> it only shows what it would change. With it, it
-                backs each config file up, then routes every local server through the gate.
+                One command finds the MCP servers configured in Claude Code, Claude Desktop, Cursor,
+                VS Code, Windsurf and Gemini CLI. Without <code>--apply</code> it only shows what it
+                would change. With it, it backs each config file up, then routes every local server
+                through the gate.
               </p>
               <pre><code>npx sudowall protect
 npx sudowall protect --apply
@@ -95,9 +132,10 @@ npx sudowall status
 npx sudowall unprotect --apply   # restores the original entries</code></pre>
               <p>
                 Restart the client afterwards so it starts the protected servers. Remote (URL)
-                servers such as viaSocket, Notion and Linear are protected too, through a pinned
-                bridge. To wrap one server by hand instead, put
-                <code>sudowall wrap --</code> in front of its command:
+                servers such as viaSocket, Notion and Linear are protected too in Claude Code,
+                Claude Desktop and Cursor, through a pinned bridge; in VS Code, Windsurf and Gemini
+                CLI, <code>protect</code> names remote servers as not protected yet. To wrap one
+                server by hand instead, put <code>sudowall wrap --</code> in front of its command:
               </p>
               <pre><code>claude mcp add memory -- npx -y sudowall wrap --config "$CONFIG" -- npx -y @modelcontextprotocol/server-memory</code></pre>
               <p>

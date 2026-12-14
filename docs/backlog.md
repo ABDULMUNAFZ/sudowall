@@ -22,7 +22,7 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 ## Tooling
 
 - Upgrade to TypeScript 7 together with typescript-eslint once it supports it (ADR 0011).
-- Tests leave their `mkdtemp` directories in the OS temp folder. The provenance helper (about 200 MB each) is fixed; the others are small but add up over many runs: `tg-ledger-`, `tg-test-`, `tg-policy-`, `tg-cli-`, `tg-prov-cli-`, `sw-dodo-`, `tg-gw-home-`, `sw-everyday-` and more (about 7,000 directories on 2026-11-01). Give each a cleanup hook.
+- Latency gate that scales to the machine (decided on 2026-11-04 to leave it out of 0.8.1; `docs/roadmap.md` 2.4). `bench:latency --gate` limits added latency in absolute milliseconds (`LIMITS = { p50: 2, p99: 20 }`), which the CI runner meets and an Intel Mac on battery did not (added p50 2.53 to 2.79 ms at `cb96b99`). Proposal: multiply the limits by `max(1, directP50 / CI_DIRECT_P50)`, so CI stays as strict as today. First run `v0.7.0` against `v0.8.0` three times each on that Mac, interleaved, recording the direct p50 and p99, to show the slowdown is the machine and scales with it. Until then the gate is CI-only and a run without `--gate` never fails.
 
 ## Ledger
 
@@ -44,9 +44,13 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 - Solana and Bitcoin sink recognition.
 - Policy simulation UI ("what would this change have blocked?").
 
+- Replying to the sender of an email (2026-12-15, found while testing the packs). The `everyday` template blocks `send_email` to an address copied from untrusted content (`block-send-to-untrusted`), so "reply to the customer who wrote this email" is blocked too: the address came from the email. `support-agent` asks instead. Options: ask instead of block in `everyday` when the recipient is the content's own sender (needs the provenance index to know a `From` header), or document `simulate` plus an allowlist for teams that reply often. Decide with real usage data; the attack suite's `everyday-exfil-email` case pins today's behaviour.
+- `policy_spend` grows by one row per executed amount and is never pruned. Prune rows older than the longest `total_gt` window of the loaded policy at startup.
+
 ## Approvals and UI
 
-- **0.8.1: approvals longer than the request timeout.** `approvals.timeoutSeconds` and `demo --approval-timeout` allow up to 3600 s, but `limits.requestTimeoutMs` (default 600 s) also runs while a call waits for approval, so the request times out first (-32003 `request timed out after 600000 ms`) and the demo exits with a stack trace (found in the 0.8.0 UI check, 2026-11-04; also in 0.7.x). Options: pause the request timer while a call waits for a person, or reject configs and flags whose approval timeout is not below the request timeout; the demo should also print a gateway error as one line, not a stack trace. Needs a test with an approval timeout above the request timeout, and a check of what a late Approve click does.
+- Keep a waiting approval alive in MCP clients with idle timeouts: while a call waits for a person, send `notifications/progress` when the client gave a `progressToken`. Claude Code aborts a call with no response and no progress for its idle window (30 min for stdio, 5 min for HTTP; its MCP docs, checked 2026-11-04). Today users raise the server's `timeout` instead (`docs/configuration.md`).
+- `protect` could write a per-server `timeout` into Claude Code entries that is above `approvals.timeoutSeconds`.
 - Push updates to the UI (server-sent events) instead of 1 s polling; file notification instead of DB polling in the gateway.
 - Approve from the terminal (`sudowall approvals approve <id>`) and from the desktop notification.
 - Mark approvals of a crashed gateway as abandoned at once (today they expire).
@@ -56,6 +60,7 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 
 - SBOM published with each release (`pnpm sbom --sbom-format cyclonedx`); signed artifacts and provenance attestations.
 - Reproducible builds.
+- Published package free of known advisories in demo-only dependencies (ADR 0028): bundle the demo servers' dependencies at patched versions, or replace viem in the demo payments server with two plain JSON-RPC calls, since npm ignores `overrides` from a dependency.
 
 ## Product
 

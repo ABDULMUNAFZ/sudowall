@@ -9,7 +9,7 @@ import {
   type TrustLabel,
 } from '@sudowall/core';
 import type { AmountHint } from '@sudowall/provenance';
-import { AmountError, amountGreater } from './decimal.js';
+import { AmountError, addAmounts, amountGreater, parseAmount } from './decimal.js';
 import { checkSdkReadOnly } from './sdk-read-only.js';
 import { normalizeKind, type CompiledPolicy } from './load.js';
 import type { Condition, PolicyKind, Rule, Sink } from './schema.js';
@@ -25,6 +25,8 @@ export interface CallInput {
 export interface PolicyStateView {
   /** True if `value` was already in an executed call for this sink argument. */
   hasExecuted(policy: string, sinkId: string, arg: string, value: string): boolean;
+  /** Amounts of this sink argument in executed calls at or after `since` (`total_gt`). */
+  amountsSince(policy: string, sinkId: string, arg: string, since: Date): string[];
 }
 
 /** Names a provenance source for explanations (never its content). */
@@ -36,6 +38,8 @@ export interface EvalOptions {
   describe?: SourceDescriber;
   /** Config `failure.onPolicyErrorNonSink`. Sink calls always block on error. */
   onErrorNonSink?: 'allow' | 'block';
+  /** The call's time, for `total_gt` windows. Default: now. */
+  now?: Date;
 }
 
 export interface Evaluation {
@@ -153,6 +157,13 @@ function evalCond(c: Condition, ctx: RuleCtx, positive: boolean): boolean {
     if (positive) ctx.evidence.push(...hits.map((match) => ({ arg: ref.name, match })));
     return hits.length > 0;
   }
+  if (
+    'if_missing' in c &&
+    c.if_missing !== undefined &&
+    pointerGet(ctx.call.arguments, ref.path) === undefined
+  ) {
+    return c.if_missing;
+  }
   const value = valueAt(ref.path, ref.name, ctx);
   if ('in_list' in c) {
     const list = ctx.policy.lists.get(c.in_list);
@@ -172,6 +183,22 @@ function evalCond(c: Condition, ctx: RuleCtx, positive: boolean): boolean {
       throw new EvalError('INVALID_ARGUMENT', `argument "${ref.name}" is not a string`);
     }
     return checkSdkReadOnly(value, c.sdk_read_only).ok;
+  }
+  if ('total_gt' in c) {
+    if (ctx.sink === undefined) throw new EvalError('NO_SINK', 'total_gt needs a sink rule');
+    const m = /^(\d+)([mhd])$/.exec(c.total_gt.window);
+    const unit = { m: 60_000, h: 3_600_000, d: 86_400_000 }[m?.[2] as 'm' | 'h' | 'd'];
+    const now = ctx.opts.now ?? new Date();
+    const since = new Date(now.getTime() - Number(m?.[1]) * unit);
+    const spent = ctx.opts.state.amountsSince(ctx.policy.doc.name, ctx.sink.id, ref.name, since);
+    try {
+      return amountGreater(addAmounts([...spent, value]), c.total_gt.amount);
+    } catch (e) {
+      if (e instanceof AmountError) {
+        throw new EvalError('INVALID_AMOUNT', `argument "${ref.name}": ${e.message}`);
+      }
+      throw e;
+    }
   }
   if ('first_seen' in c) {
     if (ctx.sink === undefined) throw new EvalError('NO_SINK', 'first_seen needs a sink rule');
@@ -317,6 +344,29 @@ export function evaluatePolicy(
  * The normalised non-amount sink argument values of a call, as `first_seen` state keys. Called
  * after the call executed; values that are missing or do not parse are skipped.
  */
+/**
+ * The amount sink argument values of a call, for `total_gt` budgets. Called after the call
+ * executed. A value that is not a plain decimal is left out: such a call was blocked by any rule
+ * that reads it, so it never executes under a budget.
+ */
+export function executedAmounts(
+  policy: CompiledPolicy,
+  call: CallInput,
+): { sinkId: string; arg: string; amount: string }[] {
+  return sinksFor(policy, call).flatMap((s) =>
+    Object.entries(s.args).flatMap(([arg, a]) => {
+      if (a.kind !== 'amount') return [];
+      try {
+        const v = pointerGet(call.arguments, a.path);
+        parseAmount(v);
+        return [{ sinkId: s.id, arg, amount: addAmounts([v]) }];
+      } catch {
+        return [];
+      }
+    }),
+  );
+}
+
 export function executedValues(
   policy: CompiledPolicy,
   call: CallInput,

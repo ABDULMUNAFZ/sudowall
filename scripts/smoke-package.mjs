@@ -179,9 +179,22 @@ await c.close();
   );
   const st = run(['status', '--client', 'cursor'], homeEnv);
   check(
-    'status shows it protected',
-    /1 protected, 0 not protected/.test(st.stdout),
+    'status shows it routed through the gate, in observe mode (never "protected")',
+    /0 protected \(enforce\), 1 watching only/.test(st.stdout),
     st.stdout + st.stderr,
+  );
+  const en = run(['enforce'], homeEnv);
+  const st2 = run(['status', '--client', 'cursor'], homeEnv);
+  check(
+    'enforce turns blocking on; status then shows it protected',
+    en.status === 0 && /1 protected \(enforce\), 0 watching only/.test(st2.stdout),
+    en.stdout + en.stderr + st2.stdout,
+  );
+  const doc = run(['doctor', '--json'], homeEnv);
+  check(
+    'doctor --json reports a healthy setup',
+    doc.status === 0 && JSON.parse(doc.stdout).ok === true,
+    doc.stdout + doc.stderr,
   );
   const un = run(['unprotect', '--client', 'cursor', '--apply'], homeEnv);
   check(
@@ -214,6 +227,14 @@ await c.close();
     // Anvil is found through FOUNDRY_DIR or PATH; keep the real install visible.
     FOUNDRY_DIR: process.env.FOUNDRY_DIR ?? join(homedir(), '.foundry'),
   };
+  const q = run(['demo', '--quick', '--ci'], demoEnv);
+  check(
+    'demo --quick --ci: exfiltration paused, big refund blocked, real work allowed, tamper caught',
+    q.status === 0 &&
+      q.stdout.includes('Customer records that left: 0.') &&
+      q.stdout.includes('ledger verify, then after an edit: OK, then caught'),
+    `${q.stdout}\n${q.stderr}`,
+  );
   const d = run(['demo', '--ci'], demoEnv);
   check(
     'demo --ci: ask/deny, block, allow, verify, tamper caught',

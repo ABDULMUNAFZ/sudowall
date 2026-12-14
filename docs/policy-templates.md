@@ -54,3 +54,31 @@ For the official Dodo Payments MCP server, whose `execute` tool runs agent-writt
 | `execute` code holds a value from untrusted content and calls a write method (`*.create*`, `*.update*`, ...) or uses dynamic code (`[`, `eval`, `fetch`, ...) | block   | `block-untrusted-value-in-dodo-write` |
 
 Code-text patterns only make a decision stricter. Code cannot be proven read-only by its text, so no `execute` call runs without asking.
+
+## support-agent
+
+For a customer-support agent with refund and email tools (tools named like `issue_refund`, `create_refund`, `send_email`). Fill in `internal-recipients` (your team's addresses) and, optionally, `blocked-recipients`.
+
+| Case                                                    | Verdict | Rule                            |
+| ------------------------------------------------------- | ------- | ------------------------------- |
+| Refund of 50 USD or less                                | allow   | `allow-small-refund`            |
+| Refund above 50 USD                                     | ask     | `ask-refund-above-auto-limit`   |
+| Refund above 500 USD                                    | block   | `block-refund-above-hard-limit` |
+| Refund in any currency but USD, or none stated          | block   | `block-refund-other-currency`   |
+| Refunds in the last 24 h would pass 200 USD             | ask     | `ask-refunds-over-daily-budget` |
+| Email to an address copied from a ticket, email or page | ask     | `ask-email-untrusted-recipient` |
+| First email to an outside address                       | ask     | `ask-email-first-seen`          |
+| Email to `internal-recipients`                          | allow   | `allow-internal-email`          |
+
+Try it without an agent: `npx -y sudowall demo --quick`, or test one call with `npx -y sudowall simulate issue_refund --args '{"amount":"75","currency":"USD"}'`.
+
+## devops-agent
+
+For a coding or DevOps agent with shell, cloud and database tools. Everything in `everyday`, and stricter for infrastructure:
+
+- A command for a tool named like `*exec*`, `*shell*`, `*run_command*` or `*terminal*` that contains text copied from untrusted content (an issue, a web page, a log) is blocked.
+- Tools named like `*secret*`, `*credential*`, `*set_env*`, `*terraform*`, `*apply*`, `*scale*`, `*restart*`, `*rollback*`, `*migrat*` and `*kill*` ask first.
+
+## Daily budgets
+
+`money-moving` asks once payments in the last 24 hours would pass 0.05 ETH (`ask-over-daily-budget`), and `support-agent` once refunds would pass 200 USD. Budgets use the `total_gt` condition (docs/policy-dsl.md): calls that ran or are still running count (so refunds sent in parallel cannot slip past), and the history is kept in the state database across gateway restarts. Change the amount and window to fit your agent.

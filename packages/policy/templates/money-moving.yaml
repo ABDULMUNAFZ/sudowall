@@ -7,6 +7,7 @@
 #   recipient copied from untrusted content ............... ask
 #   first payment to a recipient not on the allowlist ..... ask
 #   amount above the per-call limit (0.01 ETH) ............ ask
+#   payments in the last 24 h would pass 0.05 ETH ......... ask
 #   allowlisted recipient within the limit ................ allow
 #   any other send_funds call (no rule matched) ........... ask (defaults.sink)
 schema: sudowall/policy@1
@@ -67,6 +68,12 @@ rules:
     when: { arg: amount, amount_gt: '0.01' }
     action: ask
     reason: The amount is above the per-call limit of 0.01 ETH.
+  - id: ask-over-daily-budget
+    description: Many payments under the per-call limit cannot add up to a large one
+    match: { sink: evm-transfer }
+    when: { arg: amount, total_gt: { amount: '0.05', window: 24h } }
+    action: ask
+    reason: Payments in the last 24 hours would go over the daily budget of 0.05 ETH.
   - id: allow-trusted-within-limit
     match: { sink: evm-transfer }
     when:

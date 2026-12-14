@@ -2,10 +2,15 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { criblCommand, criblSectionFromConfig } from './cribl-cmd.js';
-import { demoCommand } from './demo.js';
+import { demoCommand, openBrowser } from './demo.js';
+import { quickDemoCommand } from './quick-demo.js';
+import { setupCommand } from './setup-cmd.js';
+import { simulateCommand } from './simulate-cmd.js';
 import { graphCommand, incidentCommand } from './incident-cmd.js';
 import { initCommand } from './init-cmd.js';
 import { protectCommand } from './protect-cmd.js';
+import { doctorCommand } from './doctor-cmd.js';
+import { modeCommand } from './mode.js';
 import { ledgerCommand } from './ledger-cmd.js';
 import { uiCommand } from './ui-cmd.js';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +40,15 @@ export const EXIT = {
 const USAGE = `SudoWall ${GATEWAY_VERSION}: a firewall for AI agents. Nothing moves until it's checked.
 
 Usage:
+  sudowall setup [--template <name>] [--enforce] [--client <name>] [--project <dir>]
+      The one command to protect your agent: creates a config with a policy template
+      (everyday, money-moving, support-agent, devops-agent, dodo-payments) if there is none,
+      puts every MCP server of Claude Code, Claude Desktop, Cursor, VS Code, Windsurf and
+      Gemini CLI behind the gate (each file backed up first), and with --enforce turns
+      blocking on. Undo: sudowall unprotect --apply.
+  sudowall demo --quick [--ci]
+      30-second demo, nothing to install: a scripted support agent reads a ticket with a
+      hidden prompt injection and tries to email the customer list out and refund 4,900 USD.
   sudowall demo [--ci] [--keep] [--no-open] [--approval-timeout <s>] [--config <file>]
       Two-minute walkthrough on a private local test chain: a scripted agent (no LLM) reads
       poisoned emails and tries three payments; you decide the paused one in the approval UI;
@@ -43,13 +57,26 @@ Usage:
   sudowall init [--template <name>] [--dir <dir>] [--force]
       Write a starter config (observe mode) and a policy template to your config directory.
   sudowall protect [--client <name>] [--project <dir>] [--config <file>] [--apply] [--offline]
-      Put the gate in front of the MCP servers configured in Claude Code, Claude Desktop and
-      Cursor. Without --apply it only shows what it would change; with --apply it backs each
-      file up first. Clients: claude-code, claude-desktop, cursor, all (default).
+      Put the gate in front of the MCP servers configured in Claude Code, Claude Desktop,
+      Cursor, VS Code, Windsurf and Gemini CLI. Without --apply it only shows what it would
+      change; with --apply it backs each file up first. Clients: claude-code, claude-desktop, cursor, vscode, windsurf,
+      gemini-cli, all (default).
   sudowall unprotect [--client <name>] [--project <dir>] [--apply]
       Restore the original server entries.
-  sudowall status [--client <name>] [--project <dir>]
-      Show which MCP servers run through the gate.
+  sudowall status [--client <name>] [--project <dir>] [--config <file>]
+      Show which MCP servers run through the gate and what each gate does: protected
+      (enforce), watching only (observe: records, blocks nothing) or not protected.
+  sudowall enforce [--config <file>]
+      Turn on blocking: risky calls are paused for your approval or blocked. Checks the
+      policy loads first. Restart your MCP client afterwards.
+  sudowall observe [--config <file>]
+      Go back to recording decisions without blocking anything.
+  sudowall simulate <tool> [--args '<json>'] [--read <file>]... [--server <id>] [--json]
+      What your policy decides for one call, without running anything. --read feeds a file
+      (a ticket, email or page) in as untrusted content first, to test prompt-injection rules.
+  sudowall doctor [--config <file>] [--project <dir>] [--json]
+      Check Node.js, the config, the policy, the mode, every agent's MCP servers and the
+      ledger, and print the command that fixes each problem. Exit 1 if anything failed.
   sudowall wrap [--config <file>] [--mode observe|enforce] -- <command> [args...]
       Run one stdio MCP server behind the gate. Put this in your MCP client's config in place
       of the server command. Speaks MCP on stdin/stdout; logs go to stderr.
@@ -88,17 +115,25 @@ Options:
   --log-level <lvl>   debug | info | warn | error (default: info)
   --db <file>         state database (default: <state dir>/ledger.db)
   --key-dir <dir>     installation key directory (default: <config dir>)
-  --template <name>   init: policy template to copy: everyday (default), money-moving, dodo-payments
+  --template <name>   init, setup: policy template: everyday (default), money-moving, support-agent,
+                      devops-agent, dodo-payments
   --dir <dir>         init: where to write config.json and policy.yaml (default: <config dir>)
   --force             init: overwrite existing files
-  --ci                demo: deny the paused payment automatically and exit when done
+  --ci                demo: deny the paused call automatically and exit when done
+  --quick             demo: the 30-second business demo (no blockchain, nothing to install)
+  --enforce           setup: turn blocking on right away instead of starting in observe mode
   --keep              demo: keep the demo's temporary files
   --no-open           demo: do not open the approval UI in a browser
   --approval-timeout <s>  demo: seconds the paused payment waits for you (default 300)
-  --client <name>     protect, unprotect, status: claude-code, claude-desktop, cursor or all
+  --client <name>     protect, unprotect, status, setup: claude-code, claude-desktop, cursor,
+                      vscode, windsurf, gemini-cli or all
   --project <dir>     protect, unprotect, status: project folder for .mcp.json and .cursor/mcp.json
                       (default: the current folder)
   --apply             protect, unprotect: write the change (default: show it only)
+  --json              doctor, simulate: print the result as JSON for scripts
+  --args <json>       simulate: the call's arguments, as a JSON object
+  --read <file>       simulate: content the agent read first (untrusted); repeatable
+  --server <id>       simulate: the server id the call goes to (default: any)
   --offline           protect: do not download the pinned package first (it must be cached)
   --format <fmt>      incident: text (default), markdown or json
   --tigergraph        incident: run the graph queries on TigerGraph instead of locally
@@ -243,6 +278,12 @@ export async function main(argv: string[]): Promise<number> {
       tigergraph: { type: 'boolean' },
       // Written by `protect` for remote servers so `unprotect` can restore them; wrap ignores it.
       'remote-entry': { type: 'string' },
+      json: { type: 'boolean' },
+      quick: { type: 'boolean' },
+      enforce: { type: 'boolean' },
+      server: { type: 'string' },
+      args: { type: 'string' },
+      read: { type: 'string', multiple: true },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -259,8 +300,20 @@ export async function main(argv: string[]): Promise<number> {
   }
   // Interactive commands show the mark; wrap and serve never print to stdout (it carries MCP).
   if (
-    ['demo', 'protect', 'unprotect', 'status', 'ui', 'init'].includes(command) &&
-    values.ci !== true
+    [
+      'demo',
+      'protect',
+      'unprotect',
+      'status',
+      'ui',
+      'init',
+      'enforce',
+      'observe',
+      'doctor',
+      'setup',
+    ].includes(command) &&
+    values.ci !== true &&
+    values.json !== true
   ) {
     printBanner(GATEWAY_VERSION);
   }
@@ -293,6 +346,33 @@ export async function main(argv: string[]): Promise<number> {
     });
   }
 
+  if (command === 'enforce' || command === 'observe') {
+    if (positionals.length > 1) throw new UsageError(`${command} takes no arguments`);
+    return modeCommand(command, { config: values.config, project: values.project });
+  }
+
+  if (command === 'simulate') {
+    if (positionals.length > 2) throw new UsageError('simulate takes one tool name');
+    return simulateCommand(positionals[1], {
+      config: values.config,
+      server: values.server,
+      args: values.args,
+      read: values.read ?? [],
+      json: values.json === true,
+    });
+  }
+
+  if (command === 'doctor') {
+    if (positionals.length > 1) throw new UsageError('doctor takes no arguments');
+    return doctorCommand({
+      config: values.config,
+      project: values.project,
+      db: values.db,
+      keyDir: values['key-dir'],
+      json: values.json === true,
+    });
+  }
+
   if (command === 'incident') {
     return incidentCommand(positionals.slice(1), {
       db: values.db,
@@ -315,6 +395,18 @@ export async function main(argv: string[]): Promise<number> {
     });
   }
 
+  if (command === 'setup') {
+    if (positionals.length > 1) throw new UsageError('setup takes no arguments');
+    return setupCommand({
+      template: values.template,
+      enforce: values.enforce === true,
+      client: values.client,
+      project: values.project,
+      config: values.config,
+      offline: values.offline === true,
+    });
+  }
+
   if (command === 'demo') {
     if (positionals.length > 1) throw new UsageError('demo takes no arguments');
     const t = values['approval-timeout'];
@@ -332,6 +424,15 @@ export async function main(argv: string[]): Promise<number> {
       values.config === undefined
         ? undefined
         : criblSectionFromConfig(readConfigFile(values.config));
+    if (values.quick === true) {
+      return quickDemoCommand({
+        ci: values.ci === true,
+        keep: values.keep === true,
+        open: values['no-open'] !== true && process.stdout.isTTY,
+        openBrowser,
+        ...(approvalTimeoutSeconds === undefined ? {} : { approvalTimeoutSeconds }),
+      });
+    }
     return demoCommand({
       ...(cribl === undefined ? {} : { cribl }),
       ci: values.ci === true,

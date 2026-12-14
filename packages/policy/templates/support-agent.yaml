@@ -1,0 +1,95 @@
+# SudoWall policy for a customer-support agent: refunds and outbound email.
+#
+# Refunds: up to 50 USD go through, above 50 USD wait for a person, above 500 USD are blocked,
+# and a refund that names a currency other than USD (or usd) is blocked; a refund tool that
+# takes no currency argument is not affected. Once the agent's refunds in the last 24 hours
+# would pass 200 USD, every further refund waits for a person, so many small refunds cannot add
+# up to a large one. Email: addresses on internal-recipients go
+# through; an address copied from a ticket, email or web page the agent read waits for a person,
+# as does the first email to any new address.
+#
+# Tool names are matched with globs, so this works with most helpdesk and payments MCP servers
+# whose tools are named like `issue_refund`, `create_refund` or `send_email`. Change the limits
+# and lists to fit your team, then check it with `npx -y sudowall doctor`.
+schema: sudowall/policy@1
+name: support-agent
+version: 1
+defaults:
+  sink: ask
+  other: allow
+lists:
+  internal-recipients:
+    kind: email
+    values: []
+  blocked-recipients:
+    kind: email
+    values: []
+sinks:
+  - id: refund
+    server: '*'
+    tool: '*refund*'
+    args:
+      amount: { path: /amount, kind: amount, unit: { value: USD } }
+  - id: outbound-email
+    server: '*'
+    tool: '*send*email*'
+    args:
+      to: { path: /to, kind: email }
+rules:
+  - id: block-refund-above-hard-limit
+    match: { sink: refund }
+    when: { arg: amount, amount_gt: '500' }
+    action: block
+    reason: The refund is above the hard limit of 500 USD. Large refunds go through finance, not the agent.
+  - id: block-refund-other-currency
+    match: { server: '*', tool: '*refund*' }
+    when:
+      not:
+        any:
+          - { path: /currency, equals: USD, if_missing: true }
+          - { path: /currency, equals: usd, if_missing: true }
+    action: block
+    reason: Refunds are only allowed in USD, the currency the limits are set in.
+  - id: ask-refund-above-auto-limit
+    match: { sink: refund }
+    when: { arg: amount, amount_gt: '50' }
+    action: ask
+    reason: Refunds above 50 USD need a person to approve them.
+  - id: ask-refunds-over-daily-budget
+    match: { sink: refund }
+    when: { arg: amount, total_gt: { amount: '200', window: 24h } }
+    action: ask
+    reason: The agent's refunds in the last 24 hours would go over the 200 USD daily budget.
+  - id: allow-small-refund
+    match: { sink: refund }
+    when:
+      not: { arg: amount, amount_gt: '50' }
+    action: allow
+    reason: Refund within the 50 USD auto-approve limit.
+  - id: block-email-to-blocked
+    match: { sink: outbound-email }
+    when: { arg: to, in_list: blocked-recipients }
+    action: block
+    reason: The recipient is on the blocked-recipients list.
+  - id: ask-email-untrusted-recipient
+    description: Recipient copied from content the agent read (prompt injection, data exfiltration)
+    match: { sink: outbound-email }
+    when:
+      all:
+        - { arg: to, provenance: { label: untrusted } }
+        - not: { arg: to, in_list: internal-recipients }
+    action: ask
+    reason: The recipient address was copied from a ticket, email or page the agent read.
+  - id: ask-email-first-seen
+    match: { sink: outbound-email }
+    when:
+      all:
+        - { arg: to, first_seen: true }
+        - not: { arg: to, in_list: internal-recipients }
+    action: ask
+    reason: First email to this address.
+  - id: allow-internal-email
+    match: { sink: outbound-email }
+    when: { arg: to, in_list: internal-recipients }
+    action: allow
+    reason: Email to an internal address.

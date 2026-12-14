@@ -157,6 +157,7 @@ describe('templates/money-moving.yaml', () => {
       'ask-untrusted-recipient',
       'ask-first-seen-recipient',
       'ask-above-limit',
+      'ask-over-daily-budget',
       'allow-trusted-within-limit',
     ]);
     expect(p.sha256).toMatch(/^[0-9a-f]{64}$/);

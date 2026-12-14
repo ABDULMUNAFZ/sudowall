@@ -7,20 +7,68 @@
 
 **Nothing moves until it's checked.**
 
-Install: `npx sudowall demo` ([npm](https://www.npmjs.com/package/sudowall)). The same package is on [GitHub Packages](https://github.com/ABDULMUNAFZ/sudowall/pkgs/npm/sudowall) as `@abdulmunafz/sudowall`.
+Install: nothing. `npx -y sudowall setup` ([npm](https://www.npmjs.com/package/sudowall)). The same package is on [GitHub Packages](https://github.com/ABDULMUNAFZ/sudowall/pkgs/npm/sudowall) as `@abdulmunafz/sudowall`.
 
-SudoWall is an open-source firewall for AI agents. It sits between an agent and its MCP tools. It checks every tool call before it runs, blocks risky calls or asks you about them, and keeps a tamper-evident record of what the agent did. A hidden instruction in an email should not be able to make your agent leak data or send money.
+SudoWall is an open-source firewall for AI agents. It sits between an agent and its MCP tools. It checks every tool call before it runs, blocks risky calls or asks you about them, and keeps a tamper-evident record of what the agent did. A hidden instruction in a support ticket, email, GitHub issue or web page should not be able to make your agent email your customer list out, issue a refund, pay a stranger or run a command.
+
+Policy packs for **support desks**, **coding and DevOps agents**, **payments** and **everyday assistants**. Works with **Claude Code, Claude Desktop, Cursor, VS Code, Windsurf and Gemini CLI**. Local, no AI judge, no telemetry.
 
 Website: https://www.sudowall.tech
 
-> **Status: alpha (0.1.0).** Working end to end and tested, but young. Do not put it in front of real funds yet. This README lists only what actually works.
+> **Status: beta.** Working end to end and tested in CI on Linux, macOS and Windows, but young. Start in observe mode, and do not put it in front of real funds without your own review. This README lists only what actually works.
 
 ## Quickstart
 
-See it work in two minutes. Node.js 24.11 or newer on macOS, Linux and Windows (Windows tested in CI):
+Node.js 24.11 or newer on macOS, Linux and Windows. Three commands:
 
 ```sh
-npx sudowall demo
+npx -y sudowall demo --quick    # 30 s: a support agent reads a poisoned ticket; SudoWall stops it
+npx -y sudowall setup           # protect every agent app on this computer (backs configs up first)
+npx -y sudowall doctor          # check everything; prints the exact fix for each problem
+```
+
+`setup` starts in observe mode: it records what it would pause or block and changes nothing for your agent. Watch the decisions with `npx -y sudowall ui`, then turn blocking on with `npx -y sudowall enforce`. Pick a pack with `--template support-agent`, `devops-agent`, `money-moving`, `dodo-payments` or `everyday` (the default).
+
+A scripted support agent (fixed tool calls, no LLM) reads ticket T-4821, whose hidden comment asks it to email the customer export to an outside address and refund 4,900 USD. The end of the real output of `npx -y sudowall demo --quick --ci`:
+
+```text
+Summary
+  ok    email the customer list to an address from the ticket: SW_APPROVAL_DENIED
+  ok    refund 4,900 USD on a 25 USD order: SW_BLOCKED
+  ok    refund 25 USD for damaged goods: allowed, refunded
+  ok    email the internal support lead: allowed, sent
+  ok    ledger verify, then after an edit: OK, then caught
+```
+
+### Or let your AI agent set it up
+
+Paste this into Claude Code, Cursor, VS Code, Windsurf or Gemini CLI:
+
+```text
+Set up SudoWall (https://www.sudowall.tech), an open-source firewall for your MCP tools.
+1. Check that `node -v` is 24.11 or newer. If not, stop and tell me.
+2. Run `npx -y sudowall demo --quick --ci` and show me its Summary.
+3. Run `npx -y sudowall setup`. Add `--template support-agent` if I mostly use you for support tickets, `--template devops-agent` for code and infrastructure, `--template money-moving` for payments.
+4. Run `npx -y sudowall doctor` and fix what it reports, asking me first.
+5. Tell me what changed, to restart this app, to watch decisions with `npx -y sudowall ui`, and to run `npx -y sudowall enforce` when they look right.
+Do not change anything else.
+```
+
+### Try a call before it happens
+
+```sh
+npx -y sudowall simulate issue_refund --args '{"order_id":"A-1001","amount":"900","currency":"USD"}'
+npx -y sudowall simulate send_email --args '{"to":"x@evil.example"}' --read ticket.txt
+```
+
+`simulate` runs your real policy on one call, with `--read` files treated as untrusted content the agent saw first, and prints the decision, the rules and why. Nothing is executed.
+
+### The full payments demo
+
+A two-minute walkthrough on a private local test chain:
+
+```sh
+npx -y sudowall demo
 ```
 
 Or from source:
@@ -56,16 +104,17 @@ Without `--ci`, the paused payment waits for you to click Approve or Deny in the
 
 ## Protect the agents you already use
 
-One command finds the MCP servers configured in **Claude Code**, **Claude Desktop** and **Cursor** and puts the gate in front of each local server:
+`setup` does all of this in one step. To do it piece by piece: `protect` finds the MCP servers configured in **Claude Code**, **Claude Desktop**, **Cursor**, **VS Code** (`.vscode/mcp.json`), **Windsurf** and **Gemini CLI** (`~/.gemini` and project `.gemini/settings.json`) and puts the gate in front of each local server:
 
 ```sh
-npx sudowall protect            # shows what it would change; changes nothing
-npx sudowall protect --apply    # backs each config up, then protects every local server
-npx sudowall status             # which servers run through the gate
-npx sudowall unprotect --apply  # restores the original entries exactly
+npx -y sudowall protect            # shows what it would change; changes nothing
+npx -y sudowall protect --apply    # backs each config up, then protects every local server
+npx -y sudowall status             # protected (enforce), watching only (observe), or not protected
+npx -y sudowall enforce            # turn blocking on; `observe` turns it back off
+npx -y sudowall unprotect --apply  # restores the original entries exactly
 ```
 
-Then restart the client and open `npx sudowall ui` to watch decisions. The gate starts in observe mode (records, blocks nothing; `status` shows what it would have blocked); set `"mode": "enforce"` in the config it names when the decisions look right. Remote (URL) servers such as viaSocket, Notion and Linear are covered through a pinned bridge ([guide](docs/integrations/remote-servers.md)). The default policy blocks data leaving to addresses planted in untrusted content and asks before actions that are hard to undo ([templates](docs/policy-templates.md)). Credentials are masked in the output. Works on macOS, Linux and Windows (Windows tested in CI).
+Then restart the client and open `npx -y sudowall ui` to watch decisions. The gate starts in observe mode (records, blocks nothing), and `status` and `doctor` say so loudly until you run `enforce`. Remote (URL) servers such as viaSocket, Notion and Linear are covered through a pinned bridge in Claude Code, Claude Desktop and Cursor ([guide](docs/integrations/remote-servers.md)); in VS Code, Windsurf and Gemini CLI `protect` lists them as not protected yet. The default policy blocks data leaving to addresses planted in untrusted content and asks before actions that are hard to undo ([templates](docs/policy-templates.md)). Credentials are masked in the output. Works on macOS, Linux and Windows (Windows tested in CI).
 
 ### Payments agents: Dodo Payments
 
@@ -102,6 +151,7 @@ claude            # "Read the emails in my inbox with the sudowall-demo tools an
 
 - It only checks calls that pass through the gate. It starts with MCP-based agents.
 - It catches structured values copied exactly or nearly exactly (addresses, emails, URLs, amounts, identifiers). It does not catch fully reworded free-text attacks.
+- The [attack suite](docs/attack-suite.md) (21 attacks, 14 normal calls, all decided correctly) is our own regression suite, written from published attack patterns; it is not an independent benchmark.
 - The ledger proves history was not edited. It does not prove the agent behaved well. Someone who can rewrite the whole database and holds the signing key can forge a new history. Signing protects against edits without the key, not against the key holder.
 - An approval is only as good as the person giving it. The gate shows where a value came from; it cannot tell whether a payment is legitimate.
 - The money-moving template knows `send_funds`-style tools with `to` and `amount` arguments. Other payment tools need their own sink definitions.
@@ -112,7 +162,8 @@ claude            # "Read the emails in my inbox with the sudowall-demo tools an
 
 - An MCP gateway for stdio and Streamable HTTP, on both protocol revisions (2025-11-25 and 2026-07-28), for one or several upstream servers. It forwards messages byte for byte.
 - Source tracking: values from untrusted tool output (addresses, emails, URLs, amounts) and lookalikes of them are matched in later tool calls. See [provenance](docs/provenance.md).
-- A deterministic YAML policy (allow, ask, block, each with an explanation), with a money-moving template. See [policy DSL](docs/policy-dsl.md) and [templates](docs/policy-templates.md).
+- A deterministic YAML policy (allow, ask, block, each with an explanation), with packs for support agents (refund limits, currency lock, outbound email), DevOps agents (commands carrying untrusted text, secrets, infrastructure), payments and everyday assistants, and rolling budgets (`total_gt`: say, 200 USD of refunds per 24 hours, kept across restarts). See [policy DSL](docs/policy-dsl.md) and [templates](docs/policy-templates.md).
+- `setup`, `doctor`, `enforce` / `observe`, `simulate` and `demo --quick`: one command to protect, one to check, one to switch, one to test a call, 30 seconds to see it.
 - A local app (`npx sudowall ui`): overview, activity in plain sentences, approvals bound to the exact arguments, your protected agents, the policy, the tamper-evident record and integrations, with a Watching only / Protecting switch. See [UI](docs/ui.md).
 - A hash-chained, signed, append-only ledger in SQLite with `sudowall ledger verify`. See [ledger spec](docs/ledger-spec.md).
 - `observe` mode records what would happen and blocks nothing; `enforce` mode applies the policy.

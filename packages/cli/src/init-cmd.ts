@@ -72,7 +72,8 @@ export function initCommand(flags: InitFlags): number {
   );
   out('2. Watch decisions and answer approvals in the local UI:');
   out(`   npx -y sudowall ui --config ${q(configPath)}`);
-  out(`3. When the decisions look right, set "mode": "enforce" in ${q(configPath)}.`);
+  out(`3. When the decisions look right, turn on blocking:`);
+  out(`   npx -y sudowall enforce --config ${q(configPath)}`);
   out('4. Check the record at any time: npx -y sudowall ledger verify');
   return 0;
 }

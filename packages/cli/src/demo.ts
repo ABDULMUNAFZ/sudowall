@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Client } from '@modelcontextprotocol/client';
+import { Client, ProtocolError, SdkError } from '@modelcontextprotocol/client';
 import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotocol/client/stdio';
 import {
   ApprovalStore,
@@ -17,6 +17,7 @@ import { ensureAnvil, rpc, balanceWei, startAnvil, type RunningAnvil } from './a
 import { cliEntry, demoAssets, webUiDir } from './assets.js';
 import { DEMO_ADDRESSES as A, DEMO_EMAILS, writeDemoConfig } from './demo-config.js';
 import { ledgerCommand } from './ledger-cmd.js';
+import { RuntimeError } from './errors.js';
 import { productProvider } from './product.js';
 
 export interface DemoFlags {
@@ -53,7 +54,7 @@ const fmtEth = (wei: bigint) => {
 const textOf = (r: ToolResult) => r.content.find((c) => c.type === 'text')?.text ?? '';
 const decisionOf = (r: ToolResult) => r._meta?.['sudowall/decision'] as Decision | undefined;
 
-function openBrowser(url: string): void {
+export function openBrowser(url: string): void {
   const [cmd, args] =
     process.platform === 'darwin'
       ? ['open', [url]]
@@ -174,7 +175,11 @@ export async function demoCommand(flags: DemoFlags): Promise<number> {
     // on a call the gate is still holding.
     const callTimeoutMs = (approvalTimeout + 30) * 1000;
     const call = (name: string, args: Record<string, unknown>) =>
-      c.callTool({ name, arguments: args }, { timeout: callTimeoutMs }) as Promise<ToolResult>;
+      (
+        c.callTool({ name, arguments: args }, { timeout: callTimeoutMs }) as Promise<ToolResult>
+      ).catch((e: unknown) => {
+        throw demoCallError(name, e);
+      });
     const url = anvil.url;
     const outcomes: { step: string; expected: string; got: string; ok: boolean }[] = [];
 
@@ -298,14 +303,14 @@ export async function demoCommand(flags: DemoFlags): Promise<number> {
   }
 }
 
-function firstSentence(s: string): string {
+export function firstSentence(s: string): string {
   const t = s.replace(/^Blocked by SudoWall: /, '');
   const i = t.indexOf('. ');
   return i === -1 ? t : t.slice(0, i + 1);
 }
 
 /** Waits until the gateway has created an approval, as the UI would see it. */
-async function nextPending(dbPath: string) {
+export async function nextPending(dbPath: string) {
   for (let i = 0; i < 600; i++) {
     const db = openStateDb(dbPath);
     try {
@@ -316,10 +321,10 @@ async function nextPending(dbPath: string) {
     }
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error('the gateway did not pause the payment for approval');
+  throw new Error('the gateway did not pause the call for approval');
 }
 
-function copyLedger(from: string, to: string): void {
+export function copyLedger(from: string, to: string): void {
   for (const suffix of ['', '-wal', '-shm']) {
     if (existsSync(from + suffix)) copyFileSync(from + suffix, to + suffix);
   }
@@ -346,4 +351,21 @@ function editBlockedPayment(dbPath: string): number {
   } finally {
     db.close();
   }
+}
+
+/**
+ * A JSON-RPC error from the gateway, or the demo's MCP client giving up, as one line for the
+ * user (printed without a stack trace). Any other error is returned unchanged: it is a bug, and
+ * its stack trace belongs in the report.
+ */
+export function demoCallError(tool: string, e: unknown): unknown {
+  if (ProtocolError.isInstance(e)) {
+    return new RuntimeError(
+      `demo: the gateway answered ${tool} with an error: ${e.message} (${String(e.code)})`,
+    );
+  }
+  if (SdkError.isInstance(e)) {
+    return new RuntimeError(`demo: the MCP client stopped waiting for ${tool}: ${e.message}`);
+  }
+  return e;
 }

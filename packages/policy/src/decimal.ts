@@ -34,6 +34,18 @@ export function parseAmount(v: unknown): { int: bigint; scale: number } {
   return { int: BigInt(`${m[1] ?? '0'}${frac}`), scale: frac.length };
 }
 
+/** The exact sum of amounts, as a plain decimal string without trailing zeros. */
+export function addAmounts(values: readonly unknown[]): string {
+  const parsed = values.map(parseAmount);
+  const scale = Math.max(0, ...parsed.map((p) => p.scale));
+  const total = parsed.reduce((sum, p) => sum + p.int * 10n ** BigInt(scale - p.scale), 0n);
+  if (scale === 0) return total.toString();
+  const digits = total.toString().padStart(scale + 1, '0');
+  const whole = digits.slice(0, -scale);
+  const frac = digits.slice(-scale).replace(/0+$/, '');
+  return frac === '' ? whole : `${whole}.${frac}`;
+}
+
 /** a > b, exactly. */
 export function amountGreater(a: unknown, b: string): boolean {
   const x = parseAmount(a);

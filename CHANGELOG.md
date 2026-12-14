@@ -2,6 +2,64 @@
 
 All notable changes to SudoWall, called Tortoise Gate before 0.3.0. Versions follow [semantic versioning](https://semver.org/). Entries before 0.3.0 keep the old names as they were released.
 
+## 0.9.0 (prepared, not published)
+
+Makes SudoWall easy to adopt for any agent that can act, not just payments, and closes the gaps from the December review. Also contains every fix in 0.8.1, which was prepared but never published (see its entry below).
+
+### Added
+
+- **`sudowall setup`**: the one command to protect an agent. Writes a starter config with the chosen policy template if there is none, puts every MCP server of every supported client behind the gate (each file backed up first), and with `--enforce` turns blocking on. Prints what it did and what to do next.
+- **`sudowall doctor`** (`--json` for scripts): checks Node.js, the config, the policy, the mode, every client's protection and the ledger, and prints the exact fix for each problem. Exit 1 on any failure.
+- **`sudowall enforce` / `sudowall observe`**: switch the mode in the config the gate uses, atomically, after checking the policy loads; says which clients to restart and which servers it did not change.
+- **`sudowall simulate <tool> --args '<json>' [--read <file>]...`**: runs the real policy on one call, with the `--read` files treated as untrusted content the agent saw first, and prints the decision, its effect in the current mode, the rules and why (`--json` too). Nothing is executed.
+- **`sudowall demo --quick`**: a 30-second demo with nothing to install. A scripted support agent reads ticket T-4821, whose hidden comment asks it to email the customer export out and refund 4,900 USD on a 25 USD order: the email is paused, the refund blocked, the 25 USD refund and the internal email allowed, then the ledger is verified and an edit caught. Runs a bundled example business MCP server (`examples/business-mcp`).
+- **Policy packs** `support-agent` (refunds: up to 50 USD run, above 50 ask, above 500 block, any currency but USD blocked, 200 USD a day; outbound email: blocked list, untrusted and first-seen recipients ask, internal allowed) and `devops-agent` (everyday plus: a command carrying text from untrusted content is blocked; secrets, terraform, apply, scale, restart, rollback, migrations and kill ask).
+- **`if_missing`** on `equals`, `glob` and `in_list` conditions: the result when the call does not have the value, instead of a MISSING_ARGUMENT error. `support-agent` uses it so the USD lock applies only to refund tools that name a currency (and accepts `usd`); a refund tool with no currency argument is no longer blocked. Not allowed on amount, budget or `first_seen` conditions.
+- **Rolling budgets** in the policy language: `total_gt: { amount, window }` on a sink's amount argument matches when the executed amounts in the window plus this call go over the amount (exact decimal arithmetic). Executed amounts are kept in the state database (migration 2, table `policy_spend`), so budgets survive restarts. Calls still in flight are counted from the moment they are decided, so an agent that sends several refunds at once cannot get them all checked against the same total; a forwarded call that timed out or was cancelled stays counted. `money-moving` asks above 0.05 ETH a day; `support-agent` above 200 USD a day.
+- **More clients**: `protect`, `status`, `setup` and `doctor` also cover VS Code (`.vscode/mcp.json`), Windsurf (`~/.codeium/windsurf/mcp_config.json`) and Gemini CLI (`~/.gemini/settings.json` and project `.gemini/settings.json`). Remote servers in these three are reported as not protected; a file with comments is skipped with a note instead of rewritten.
+- **Attack suite**: 35 realistic calls (21 attacks, 14 normal, including refund tools with no or lowercase currency) run against the shipped templates the way the gateway runs them; all decided correctly. Report: [docs/attack-suite.md](docs/attack-suite.md). Our own regression suite, not an independent benchmark.
+- **SECURITY.md** and a manual **npm publish workflow with provenance** (`.github/workflows/publish-npm.yml`, npm trusted publishing; needs the one-time trusted-publisher link on npmjs.com).
+- The approval card shows the currency and the network of a call, and says so when the call does not name a currency.
+
+### Changed
+
+- `status` says plainly what is protected: `X protected (enforce), Y watching only (observe: nothing is blocked), Z not protected`, with a warning and the `enforce` command while anything is in observe mode. The app shows watching-only servers the same way.
+- `init` and the activity hints point to `sudowall enforce` instead of editing the config by hand.
+
+### Security
+
+- Dependency advisories fixed through workspace overrides (minimatch, glob, ws, cross-spawn, hono, @hono/node-server); `pnpm audit` is clean. Installs from npm still get the demo-only filesystem server's minimatch and glob, because npm ignores overrides in dependencies ([ADR 0028](docs/adr/0028-dependency-audit-december.md)).
+
+### Website
+
+- sudowall.tech: who it is for (four packs), a copy-paste setup prompt for AI agents, FAQ, the three-command quick start, VS Code, Windsurf and Gemini CLI; canonical URLs, Open Graph, JSON-LD, `robots.txt`, `sitemap.xml` and `llms.txt`; no horizontal overflow on phones.
+
+## 0.8.1 (prepared, never published; its fixes ship in 0.9.0)
+
+### Fixed
+
+- **Approvals longer than the request timeout.** `limits.requestTimeoutMs` (default 600 s) no longer runs while a call waits for a person, so an `approvals.timeoutSeconds` up to 3600 s works as documented; before, a call left waiting for more than 10 minutes ended with -32003 `request timed out after 600000 ms`, and `sudowall demo --approval-timeout` above 600 stopped with a stack trace. The wait is bounded by `approvals.timeoutSeconds`; once the call is released, the upstream gets the full request timeout again. 0.7.x and 0.8.0 have the same limit.
+- **An approval that comes after the call ended never runs it.** If the client cancelled the call or its session closed while it waited, an Approve that arrives afterwards does not forward it (as for timeouts and cancellations since 0.8.0). The ledger records that approval with `resultingAction: block`, the gateway logs `APPROVED TOO LATE`, and the app's Activity page says "You approved it too late". On a closing session this is recorded before `session.ended`. If the cancel arrives while the approval itself is being written to the ledger, the call is still not run, but that approval entry says `allow`; the call's `tool.result` (`cancelled`, no upstream response) and the log line record that it did not run.
+- `sudowall demo` prints an error from the gateway, or its MCP client giving up, as one line (`sudowall: demo: the gateway answered send_funds with an error: … (-32003)`), exit 1, instead of a stack trace. Other unexpected errors keep the stack trace.
+- `ledger verify --strict` says which condition failed. For unsigned entries: how many, how old the newest is, that a running gateway signs them within about 75 s with the default checkpoint settings, and that after a crash or kill they stay unsigned until a gateway opens the ledger again. For a missing anchor: where it was looked for. The rule and the exit code (4) do not change.
+- The upstream is no longer sent `notifications/cancelled` for a request it never received (a call cancelled or timed out before it was forwarded).
+
+### Tests and CI
+
+- Test runs no longer leave directories in the OS temp folder (about 336 per `pnpm test` before). Every package's vitest run gets its own temporary directory through `scripts/vitest-temp-dir.mjs` and removes it at the end; the `demo --keep` test and the Playwright approvals spec remove what their child processes kept. CI fails if `pnpm test` or the browser tests leave `tg-`, `sw-` or `sudowall-` entries behind (`scripts/check-temp-leaks.mjs`).
+- A CI job installs the packed package on a real Node.js 24.10.0 and checks the upgrade message and exit 1 (`scripts/check-old-node.sh`).
+- `ledger verify` catching a rolled-back database is now also tested through the CLI.
+
+### Docs
+
+- How long Claude Code, Claude Desktop and Cursor wait for a paused call, and what to set so an approval is not cut short by the client: `docs/configuration.md` ("How long MCP clients wait for a paused call"). Claude Code aborts a call with no response or progress after 30 minutes for stdio servers (5 for HTTP) unless the server entry's `timeout` is higher.
+- A by-hand checklist for Windows: `docs/manual-check-windows.md`.
+- `docs/roadmap.md`: the plan for 0.8.1 and 0.9.0, and the decisions.
+
+### Known advisories
+
+- Unchanged from 0.8.0 (checked 2026-11-04: `@modelcontextprotocol/server-filesystem` is still 2.1.0, release PR [modelcontextprotocol/servers#5401](https://github.com/modelcontextprotocol/servers/pull/5401) and issue [#5420](https://github.com/modelcontextprotocol/servers/issues/5420) are open). `npm audit` in a project that installs `sudowall` reports minimatch 10.2.6 ([GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249)) and glob 13.0.6 ([GHSA-3g3m-2fjr-6pw4](https://github.com/advisories/GHSA-3g3m-2fjr-6pw4)) through that server, which only `sudowall demo` starts; see the 0.8.0 entry below.
+
 ## 0.8.0 (2026-11-04)
 
 Fixes from the rechecked diagnostic audit. Decisions are recorded in [ADR 0023](docs/adr/0023-audit-recheck-fixes.md).
