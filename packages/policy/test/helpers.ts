@@ -84,6 +84,15 @@ export class MemoryState implements PolicyStateView {
     this.seen.add(`${policyName}\0${sinkId}\0${arg}\0${value}`);
     return this;
   }
+  readonly spent: { key: string; amount: string; at: number }[] = [];
+  amountsSince(policyName: string, sinkId: string, arg: string, since: Date): string[] {
+    const key = `${policyName}\0${sinkId}\0${arg}`;
+    return this.spent.filter((s) => s.key === key && s.at >= since.getTime()).map((s) => s.amount);
+  }
+  spend(policyName: string, sinkId: string, arg: string, amount: string, at: Date): this {
+    this.spent.push({ key: `${policyName}\0${sinkId}\0${arg}`, amount, at: at.getTime() });
+    return this;
+  }
 }
 
 export const describe_ = (id: string) => (id === SRC ? '`mail/read_email`' : undefined);

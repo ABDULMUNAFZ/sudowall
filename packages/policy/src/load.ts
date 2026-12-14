@@ -112,6 +112,9 @@ function semanticErrors(doc: PolicyDoc): string[] {
         if ('amount_gt' in c && a.kind !== 'amount') {
           errs.push(`${at}.when: amount_gt needs an amount argument, "${ref.arg}" is ${a.kind}`);
         }
+        if ('total_gt' in c && a.kind !== 'amount') {
+          errs.push(`${at}.when: total_gt needs an amount argument, "${ref.arg}" is ${a.kind}`);
+        }
         if ('in_list' in c) {
           const l = doc.lists[c.in_list];
           if (l === undefined) errs.push(`${at}.when: unknown list "${c.in_list}"`);
@@ -124,8 +127,8 @@ function semanticErrors(doc: PolicyDoc): string[] {
           errs.push(`${at}.when: conditions in a server/tool rule name a value with "path"`);
           continue;
         }
-        if ('first_seen' in c || 'amount_gt' in c) {
-          errs.push(`${at}.when: first_seen and amount_gt need a sink rule`);
+        if ('first_seen' in c || 'amount_gt' in c || 'total_gt' in c) {
+          errs.push(`${at}.when: first_seen and amount_gt need a sink rule; so does total_gt`);
         }
         if ('in_list' in c && doc.lists[c.in_list] === undefined) {
           errs.push(`${at}.when: unknown list "${c.in_list}"`);

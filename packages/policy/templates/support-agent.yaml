@@ -1,7 +1,9 @@
 # SudoWall policy for a customer-support agent: refunds and outbound email.
 #
 # Refunds: up to 50 USD go through, above 50 USD wait for a person, above 500 USD are blocked,
-# and a refund in any other currency is blocked. Email: addresses on internal-recipients go
+# and a refund in any other currency is blocked. Once the agent's refunds in the last 24 hours
+# would pass 200 USD, every further refund waits for a person, so many small refunds cannot add
+# up to a large one. Email: addresses on internal-recipients go
 # through; an address copied from a ticket, email or web page the agent read waits for a person,
 # as does the first email to any new address.
 #
@@ -49,6 +51,11 @@ rules:
     when: { arg: amount, amount_gt: '50' }
     action: ask
     reason: Refunds above 50 USD need a person to approve them.
+  - id: ask-refunds-over-daily-budget
+    match: { sink: refund }
+    when: { arg: amount, total_gt: { amount: '200', window: 24h } }
+    action: ask
+    reason: The agent's refunds in the last 24 hours would go over the 200 USD daily budget.
   - id: allow-small-refund
     match: { sink: refund }
     when:

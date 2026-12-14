@@ -11,6 +11,7 @@ import {
 import {
   amountHints,
   evaluatePolicy,
+  executedAmounts,
   executedValues,
   listDescriber,
   listReferences,
@@ -98,10 +99,15 @@ export class PolicyPipeline implements DecisionPipeline {
   onExecuted(call: ToolCallEvent): void {
     const input = { serverId: call.server.id, tool: call.tool, arguments: call.arguments };
     const values = executedValues(this.policy, input);
-    if (values.length === 0) return;
+    const amounts = executedAmounts(this.policy, input);
+    if (values.length === 0 && amounts.length === 0) return;
     const state = this.deps.state();
+    const at = new Date(call.ts);
     for (const v of values) {
-      state.recordExecuted(this.policy.doc.name, v.sinkId, v.arg, v.value, new Date(call.ts));
+      state.recordExecuted(this.policy.doc.name, v.sinkId, v.arg, v.value, at);
+    }
+    for (const a of amounts) {
+      state.recordAmount(this.policy.doc.name, a.sinkId, a.arg, a.amount, at);
     }
   }
 
@@ -152,6 +158,7 @@ export class PolicyPipeline implements DecisionPipeline {
         state: this.deps.state(),
         describe: (id) => this.describeSource(id),
         onErrorNonSink: this.deps.onErrorNonSink,
+        now: ctx.now,
       });
       result = {
         verdict: ev.verdict,

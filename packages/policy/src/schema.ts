@@ -52,6 +52,17 @@ const Leaf = z.union([
   z.strictObject({ ...Ref, first_seen: z.literal(true) }),
   z.strictObject({ ...Ref, amount_gt: DecimalSchema }),
   /**
+   * A rolling budget: true when this call's amount plus the amounts of this sink argument in
+   * executed calls within `window` (such as `24h`, `30m`, `7d`) is greater than `amount`.
+   */
+  z.strictObject({
+    ...Ref,
+    total_gt: z.strictObject({
+      amount: DecimalSchema,
+      window: z.string().regex(/^[1-9]\d{0,5}[mhd]$/, 'expected a window such as 30m, 24h or 7d'),
+    }),
+  }),
+  /**
    * True only when the value is code that is provably a read: an `async function run(client)`
    * whose every call is `client.<resource>.list(query?)` or `.retrieve(id)` on these resources,
    * with literal arguments (see `sdk-read-only.ts`). Anything else, including code that does not
