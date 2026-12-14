@@ -2,7 +2,38 @@
 
 All notable changes to SudoWall, called Tortoise Gate before 0.3.0. Versions follow [semantic versioning](https://semver.org/). Entries before 0.3.0 keep the old names as they were released.
 
-## 0.8.1 (prepared, not published)
+## 0.9.0 (prepared, not published)
+
+Makes SudoWall easy to adopt for any agent that can act, not just payments, and closes the gaps from the December review. Also contains every fix in 0.8.1, which was prepared but never published (see its entry below).
+
+### Added
+
+- **`sudowall setup`**: the one command to protect an agent. Writes a starter config with the chosen policy template if there is none, puts every MCP server of every supported client behind the gate (each file backed up first), and with `--enforce` turns blocking on. Prints what it did and what to do next.
+- **`sudowall doctor`** (`--json` for scripts): checks Node.js, the config, the policy, the mode, every client's protection and the ledger, and prints the exact fix for each problem. Exit 1 on any failure.
+- **`sudowall enforce` / `sudowall observe`**: switch the mode in the config the gate uses, atomically, after checking the policy loads; says which clients to restart and which servers it did not change.
+- **`sudowall simulate <tool> --args '<json>' [--read <file>]...`**: runs the real policy on one call, with the `--read` files treated as untrusted content the agent saw first, and prints the decision, its effect in the current mode, the rules and why (`--json` too). Nothing is executed.
+- **`sudowall demo --quick`**: a 30-second demo with nothing to install. A scripted support agent reads ticket T-4821, whose hidden comment asks it to email the customer export out and refund 4,900 USD on a 25 USD order: the email is paused, the refund blocked, the 25 USD refund and the internal email allowed, then the ledger is verified and an edit caught. Runs a bundled example business MCP server (`examples/business-mcp`).
+- **Policy packs** `support-agent` (refunds: up to 50 USD run, above 50 ask, above 500 block, any currency but USD blocked, 200 USD a day; outbound email: blocked list, untrusted and first-seen recipients ask, internal allowed) and `devops-agent` (everyday plus: a command carrying text from untrusted content is blocked; secrets, terraform, apply, scale, restart, rollback, migrations and kill ask).
+- **Rolling budgets** in the policy language: `total_gt: { amount, window }` on a sink's amount argument matches when the executed amounts in the window plus this call go over the amount (exact decimal arithmetic). Executed amounts are kept in the state database (migration 2, table `policy_spend`), so budgets survive restarts. Calls still in flight are counted from the moment they are decided, so an agent that sends several refunds at once cannot get them all checked against the same total; a forwarded call that timed out or was cancelled stays counted. `money-moving` asks above 0.05 ETH a day; `support-agent` above 200 USD a day.
+- **More clients**: `protect`, `status`, `setup` and `doctor` also cover VS Code (`.vscode/mcp.json`), Windsurf (`~/.codeium/windsurf/mcp_config.json`) and Gemini CLI (`~/.gemini/settings.json` and project `.gemini/settings.json`). Remote servers in these three are reported as not protected; a file with comments is skipped with a note instead of rewritten.
+- **Attack suite**: 33 realistic calls (21 attacks, 12 normal) run against the shipped templates the way the gateway runs them; all decided correctly. Report: [docs/attack-suite.md](docs/attack-suite.md). Our own regression suite, not an independent benchmark.
+- **SECURITY.md** and a manual **npm publish workflow with provenance** (`.github/workflows/publish-npm.yml`, npm trusted publishing; needs the one-time trusted-publisher link on npmjs.com).
+- The approval card shows the currency and the network of a call, and says so when the call does not name a currency.
+
+### Changed
+
+- `status` says plainly what is protected: `X protected (enforce), Y watching only (observe: nothing is blocked), Z not protected`, with a warning and the `enforce` command while anything is in observe mode. The app shows watching-only servers the same way.
+- `init` and the activity hints point to `sudowall enforce` instead of editing the config by hand.
+
+### Security
+
+- Dependency advisories fixed through workspace overrides (minimatch, glob, ws, cross-spawn, hono, @hono/node-server); `pnpm audit` is clean. Installs from npm still get the demo-only filesystem server's minimatch and glob, because npm ignores overrides in dependencies ([ADR 0028](docs/adr/0028-dependency-audit-december.md)).
+
+### Website
+
+- sudowall.tech: who it is for (four packs), a copy-paste setup prompt for AI agents, FAQ, the three-command quick start, VS Code, Windsurf and Gemini CLI; canonical URLs, Open Graph, JSON-LD, `robots.txt`, `sitemap.xml` and `llms.txt`; no horizontal overflow on phones.
+
+## 0.8.1 (prepared, never published; its fixes ship in 0.9.0)
 
 ### Fixed
 
