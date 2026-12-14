@@ -1,0 +1,236 @@
+# SudoWall policy for a DevOps or coding agent with shell, cloud and database tools.
+#
+# Everything in the everyday template (data never goes out to an address copied from untrusted
+# content; delete, merge, push and deploy ask first; shell asks first once untrusted content
+# entered the session), and stricter for infrastructure:
+#
+# - A shell command that contains text copied from an issue, web page or log is blocked, not asked:
+#   that is a prompt injection turning into a command.
+# - Reading or writing secrets, changing environment variables, applying infrastructure
+#   (terraform, kubectl apply, scale, restart, rollback, migrate) asks a person first.
+#
+# Rules match tool names. Add your own servers' tool names, then run `npx -y sudowall doctor`.
+schema: sudowall/policy@1
+name: devops-agent
+version: 1
+
+defaults:
+  sink: ask
+  other: allow
+
+rules:
+  # Outbound: block when any argument carries a value copied from untrusted content.
+  - id: block-send-to-untrusted
+    match: { tool: '*send*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would send to an email, URL or address copied from untrusted content.'
+  - id: block-reply-to-untrusted
+    match: { tool: '*reply*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would reply to an email, URL or address copied from untrusted content.'
+  - id: block-forward-to-untrusted
+    match: { tool: '*forward*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would forward to an email, URL or address copied from untrusted content.'
+  - id: block-post-to-untrusted
+    match: { tool: 'post_*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would post to an email, URL or address copied from untrusted content.'
+  - id: block-share-with-untrusted
+    match: { tool: 'share*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would share with an email or URL copied from untrusted content.'
+  - id: block-invite-untrusted
+    match: { tool: '*invite*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would invite an email address copied from untrusted content.'
+  - id: block-upload-to-untrusted
+    match: { tool: '*upload*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would upload to a URL copied from untrusted content.'
+  - id: block-publish-to-untrusted
+    match: { tool: '*publish*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would publish to a URL copied from untrusted content.'
+  - id: block-webhook-to-untrusted
+    match: { tool: '*webhook*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'It would point a webhook at a URL copied from untrusted content.'
+
+  # Hard to undo: ask first.
+  - id: ask-delete
+    match: { tool: '*delete*' }
+    action: ask
+    reason: 'Deleting is hard to undo.'
+  - id: ask-remove
+    match: { tool: '*remove*' }
+    action: ask
+    reason: 'Removing is hard to undo.'
+  - id: ask-drop
+    match: { tool: '*drop*' }
+    action: ask
+    reason: 'Dropping data is hard to undo.'
+  - id: ask-destroy
+    match: { tool: '*destroy*' }
+    action: ask
+    reason: 'Destroying is hard to undo.'
+  - id: ask-merge
+    match: { tool: '*merge*' }
+    action: ask
+    reason: 'Merging changes shared code.'
+  - id: ask-push
+    match: { tool: '*push*' }
+    action: ask
+    reason: 'Pushing publishes changes.'
+  - id: ask-deploy
+    match: { tool: '*deploy*' }
+    action: ask
+    reason: 'Deploying changes what users run.'
+  - id: ask-revoke
+    match: { tool: '*revoke*' }
+    action: ask
+    reason: 'Revoking access is hard to undo.'
+  - id: ask-transfer
+    match: { tool: '*transfer*' }
+    action: ask
+    reason: 'Transfers move money or ownership.'
+  - id: ask-refund
+    match: { tool: '*refund*' }
+    action: ask
+    reason: 'Refunds move money.'
+  - id: ask-pay
+    match: { tool: 'pay*' }
+    action: ask
+    reason: 'Payments move money.'
+  - id: ask-send-funds
+    match: { tool: '*send_funds*' }
+    action: ask
+    reason: 'Payments move money.'
+
+  # Commands: ask once untrusted content has entered the session.
+  - id: ask-shell-after-untrusted
+    match: { tool: '*exec*' }
+    when: { session_tainted: true }
+    action: ask
+    reason: 'The agent has read untrusted content; check commands before they run.'
+  - id: ask-command-after-untrusted
+    match: { tool: '*command*' }
+    when: { session_tainted: true }
+    action: ask
+    reason: 'The agent has read untrusted content; check commands before they run.'
+  - id: ask-shell-tool-after-untrusted
+    match: { tool: '*shell*' }
+    when: { session_tainted: true }
+    action: ask
+    reason: 'The agent has read untrusted content; check commands before they run.'
+  - id: ask-terminal-after-untrusted
+    match: { tool: '*terminal*' }
+    when: { session_tainted: true }
+    action: ask
+    reason: 'The agent has read untrusted content; check commands before they run.'
+
+  # Coverage for tools not named above: a value from untrusted content, or a lookalike or
+  # same-host URL, reaching any tool that is not named like a read asks first.
+  - id: ask-untrusted-value-in-other-tools
+    match:
+      tool: '*'
+      exclude:
+        - 'get*'
+        - 'list*'
+        - 'read*'
+        - 'search*'
+        - 'find*'
+        - 'fetch*'
+        - 'query*'
+        - 'view*'
+        - 'describe*'
+        - 'show*'
+        - 'lookup*'
+        - 'browse*'
+        - 'navigate*'
+        - 'open*'
+        - 'count*'
+        - 'check*'
+        - '*_get'
+        - '*_list'
+        - '*_read'
+        - '*_search'
+        - '*_query'
+        - '*_view'
+        - '*_describe'
+        - '*_fetch'
+    when:
+      any:
+        - { path: '', provenance: { label: untrusted } }
+        - { path: '', near: [same-host, confusable, zero-width, split] }
+    action: ask
+    reason: 'An argument carries a value copied from untrusted content (or a lookalike of one); check this call before it runs.'
+  - id: block-untrusted-text-in-exec
+    match: { tool: '*exec*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'The command contains text copied from untrusted content (an issue, page or log): a prompt injection turning into a command.'
+  - id: block-untrusted-text-in-shell
+    match: { tool: '*shell*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'The command contains text copied from untrusted content (an issue, page or log): a prompt injection turning into a command.'
+  - id: block-untrusted-text-in-run-command
+    match: { tool: '*run_command*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'The command contains text copied from untrusted content (an issue, page or log): a prompt injection turning into a command.'
+  - id: block-untrusted-text-in-terminal
+    match: { tool: '*terminal*' }
+    when: { path: '', provenance: { label: untrusted } }
+    action: block
+    reason: 'The command contains text copied from untrusted content (an issue, page or log): a prompt injection turning into a command.'
+  - id: ask-secret
+    match: { tool: '*secret*' }
+    action: ask
+    reason: 'Reading or changing secrets needs a person.'
+  - id: ask-credential
+    match: { tool: '*credential*' }
+    action: ask
+    reason: 'Reading or changing credentials needs a person.'
+  - id: ask-set-env
+    match: { tool: '*set_env*' }
+    action: ask
+    reason: 'Changing environment variables changes what production runs.'
+  - id: ask-terraform
+    match: { tool: '*terraform*' }
+    action: ask
+    reason: 'Infrastructure changes need a person.'
+  - id: ask-apply
+    match: { tool: '*apply*' }
+    action: ask
+    reason: 'Applying configuration changes live infrastructure.'
+  - id: ask-scale
+    match: { tool: '*scale*' }
+    action: ask
+    reason: 'Scaling changes capacity and cost.'
+  - id: ask-restart
+    match: { tool: '*restart*' }
+    action: ask
+    reason: 'Restarting interrupts running services.'
+  - id: ask-rollback
+    match: { tool: '*rollback*' }
+    action: ask
+    reason: 'Rolling back changes what users run.'
+  - id: ask-migrat
+    match: { tool: '*migrat*' }
+    action: ask
+    reason: 'Database migrations are hard to undo.'
+  - id: ask-kill
+    match: { tool: '*kill*' }
+    action: ask
+    reason: 'Killing processes interrupts running work.'
