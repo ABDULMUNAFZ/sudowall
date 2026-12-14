@@ -502,8 +502,43 @@ describe('sudowall protect / status / unprotect (CLI, fake home)', () => {
     expect(readdirSync(home).some((f) => f.startsWith('.claude.json.sudowall-backup-'))).toBe(true);
     expect(existsSync(join(home, '.config', 'sudowall', 'config.json'))).toBe(true);
 
+    // A fresh install is in observe mode: status must never call that "protected".
     const status = run(home, project, ['status']);
-    expect(status.stdout).toMatch(/4 protected, 0 not protected\./);
+    expect(status.stdout).toMatch(
+      /0 protected \(enforce\), 4 watching only \(observe: nothing is blocked\), 0 not protected\./,
+    );
+    expect(status.stdout).toContain('WARNING: SudoWall is only recording decisions');
+    expect(status.stdout).toContain('npx -y sudowall enforce --config');
+
+    const on = run(home, project, ['enforce']);
+    expect(on.code, on.stderr).toBe(0);
+    expect(on.stdout).toContain('Mode is now ENFORCE');
+    expect(on.stdout).toMatch(/Restart .*Claude Code/);
+    const config = JSON.parse(
+      readFileSync(join(home, '.config', 'sudowall', 'config.json'), 'utf8'),
+    ) as { mode: string; policy: object };
+    expect(config.mode).toBe('enforce');
+    expect(config.policy).toEqual({ path: 'policy.yaml' });
+    expect(statSync(join(home, '.config', 'sudowall', 'config.json')).mode & 0o777).toBe(0o600);
+    const enforced = run(home, project, ['status']);
+    expect(enforced.stdout).toMatch(/4 protected \(enforce\), 0 watching only/);
+    expect(enforced.stdout).not.toContain('WARNING');
+    expect(run(home, project, ['enforce']).stdout).toContain('Already in ENFORCE mode');
+
+    const doctor = run(home, project, ['doctor', '--json']);
+    expect(doctor.code, doctor.stdout).toBe(0);
+    const report = JSON.parse(doctor.stdout) as {
+      ok: boolean;
+      checks: { name: string; level: string }[];
+    };
+    expect(report.ok).toBe(true);
+    expect(report.checks.find((c) => c.name === 'Mode')?.level).toBe('ok');
+    expect(report.checks.find((c) => c.name === 'Policy')?.level).toBe('ok');
+
+    expect(run(home, project, ['observe']).stdout).toContain('Mode is now OBSERVE');
+    const back = run(home, project, ['doctor']);
+    expect(back.code).toBe(0);
+    expect(back.stdout).toMatch(/WARN {2}Mode +OBSERVE/);
     expect(run(home, project, ['protect', '--apply', '--offline']).stdout).toContain(
       'Nothing to change.',
     );

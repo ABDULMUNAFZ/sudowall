@@ -313,7 +313,12 @@ export function Agents({ product }: PageProps) {
                   {c.servers.map((s) => (
                     <li key={s.name}>
                       <span
-                        className={`badge ${s.state === 'protected' ? 'allow' : s.state === 'not protected' ? 'ask' : 'block'}`}
+                        className={`badge ${s.state === 'protected' ? 'allow' : s.state === 'not protected' || s.state === 'watching only' ? 'ask' : 'block'}`}
+                        title={
+                          s.state === 'watching only'
+                            ? 'Observe mode: decisions are recorded, nothing is blocked'
+                            : undefined
+                        }
                       >
                         {s.state}
                       </span>
@@ -536,8 +541,9 @@ function Integration({
 export function Integrations({ product }: PageProps) {
   const i = product?.integrations;
   const agents = product !== null && 'clients' in product.agents ? product.agents : null;
-  const protectedCount =
-    agents?.clients.flatMap((c) => c.servers).filter((s) => s.state === 'protected').length ?? 0;
+  const servers = agents?.clients.flatMap((c) => c.servers) ?? [];
+  const protectedCount = servers.filter((s) => s.state === 'protected').length;
+  const watchingCount = servers.filter((s) => s.state === 'watching only').length;
   const policyName =
     product?.policy !== null && product?.policy !== undefined && 'name' in product.policy
       ? product.policy.name
@@ -554,9 +560,11 @@ export function Integrations({ product }: PageProps) {
           status={
             protectedCount > 0
               ? `${count(protectedCount, 'server', 'servers')} protected`
-              : 'not protected yet'
+              : watchingCount > 0
+                ? `${count(watchingCount, 'server', 'servers')} watching only`
+                : 'not protected yet'
           }
-          tone={protectedCount > 0 ? 'allow' : 'ask'}
+          tone={protectedCount > 0 && watchingCount === 0 ? 'allow' : 'ask'}
         >
           <p>
             <code>protect</code> finds the MCP servers in these apps and runs each one through the

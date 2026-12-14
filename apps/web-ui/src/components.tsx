@@ -30,6 +30,15 @@ export function PendingCard({
   const [error, setError] = useState<string | null>(null);
   const recipient = field(a.details.arguments, ['to', 'recipient', 'address', 'email']);
   const amount = field(a.details.arguments, ['amount', 'value']);
+  // Shown when the call states them; a reviewer must never assume a unit the call did not give.
+  const currency = field(a.details.arguments, ['currency', 'asset', 'token', 'symbol', 'unit']);
+  const network = field(a.details.arguments, [
+    'network',
+    'chain',
+    'chainId',
+    'environment',
+    'mode',
+  ]);
   const left = Math.max(0, Math.ceil((a.expiresAt - now) / 1000));
   const decide = (d: 'approve' | 'deny') => {
     setBusy(true);
@@ -70,6 +79,22 @@ export function PendingCard({
             <dt>Amount</dt>
             <dd className="mono" data-testid="amount">
               {visible(amount)}
+              {currency !== undefined ? (
+                <> {visible(currency.toUpperCase())}</>
+              ) : (
+                <span className="muted small" data-testid="amount-unit-missing">
+                  {' '}
+                  (the call does not say which currency: check the tool before approving)
+                </span>
+              )}
+            </dd>
+          </>
+        )}
+        {network !== undefined && (
+          <>
+            <dt>Network</dt>
+            <dd className="mono" data-testid="network">
+              {visible(network)}
             </dd>
           </>
         )}

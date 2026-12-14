@@ -64,7 +64,7 @@ export function describeActivity(a: Activity, days: number, config: string): str
   const { wouldAsk, wouldBlock } = a.observe;
   if (wouldAsk + wouldBlock > 0) {
     lines.push(
-      `Observe mode: ${n(wouldBlock, 'would have been blocked')}, ${n(wouldAsk, 'would have asked you')}. See them with \`npx sudowall ui\`; set "mode": "enforce" in ${config} to act on them.`,
+      `Observe mode: ${n(wouldBlock, 'would have been blocked')}, ${n(wouldAsk, 'would have asked you')}. See them with \`npx sudowall ui\`, then act on them: npx -y sudowall enforce --config ${config}`,
     );
   }
   const { asked, blocked } = a.enforce;

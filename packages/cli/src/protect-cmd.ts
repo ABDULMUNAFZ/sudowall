@@ -12,6 +12,7 @@ import {
 import { activityAt, describeActivity } from './activity.js';
 import { RuntimeError, UsageError } from './errors.js';
 import { writeStarterConfig } from './init-cmd.js';
+import { effectiveMode, readMode, type Mode } from './mode.js';
 import { CLIENTS, applyPlan, planAll, type Action, type ClientId } from './protect.js';
 
 export interface ProtectFlags {
@@ -123,12 +124,20 @@ export function protectCommand(
   });
 
   const counts: Partial<Record<Action, number>> = {};
+  const gates: Record<Mode | 'unknown', number> = { enforce: 0, observe: 0, unknown: 0 };
+  const statusLabel = (s: (typeof plans)[number]['servers'][number]): string => {
+    if (s.action === 'wrap') return 'not protected';
+    if (s.action !== 'already') return LABEL[s.action];
+    const m = effectiveMode(s.gate, config);
+    gates[m]++;
+    return m === 'enforce' ? 'protected' : m === 'observe' ? 'watching only' : 'config missing';
+  };
   for (const plan of plans) {
     out(`${NAMES[plan.client]}  ${tilde(plan.file)}`);
     if (plan.servers.length === 0) out('  (no MCP servers)');
     for (const s of plan.servers) {
       counts[s.action] = (counts[s.action] ?? 0) + 1;
-      const label = mode === 'status' && s.action === 'wrap' ? 'not protected' : LABEL[s.action];
+      const label = mode === 'status' ? statusLabel(s) : LABEL[s.action];
       const scope =
         s.group.scope === 'user' || s.group.scope === 'global' || s.group.scope === 'app'
           ? ''
@@ -147,8 +156,31 @@ export function protectCommand(
 
   const n = (a: Action) => counts[a] ?? 0;
   if (mode === 'status') {
-    out(`${String(n('already'))} protected, ${String(n('wrap'))} not protected.`);
+    // Observe mode is never summed up as "protected": it records decisions and blocks nothing.
+    out(
+      `${String(gates.enforce)} protected (enforce), ${String(gates.observe)} watching only (observe: nothing is blocked), ` +
+        `${String(n('wrap'))} not protected${gates.unknown > 0 ? `, ${String(gates.unknown)} with a missing or unreadable config` : ''}.`,
+    );
+    if (gates.observe > 0) {
+      out('');
+      out('WARNING: SudoWall is only recording decisions for the servers marked "watching only".');
+      out(
+        'Risky actions on them are allowed. Review the decisions in the app, then turn on blocking:',
+      );
+      out(`  npx -y sudowall enforce --config ${q(config)}`);
+    }
+    if (gates.unknown > 0) {
+      out('');
+      out(
+        `WARNING: ${String(gates.unknown)} protected server(s) name a config that is missing or unreadable; their gate will not start. Run \`npx -y sudowall doctor\`.`,
+      );
+    }
     if (n('wrap') > 0) out('Run `sudowall protect` to see the change, then add --apply.');
+    if (gates.enforce + gates.observe > 0) {
+      out(
+        'This shows the mode each gate reads when it starts. After changing it, restart the client.',
+      );
+    }
     const days = 7;
     const activity = activityAt(
       join(defaultStateDir(), 'ledger.db'),
@@ -196,8 +228,11 @@ export function protectCommand(
   if (mode === 'protect') {
     out('Then watch decisions and answer approvals:');
     out(`  npx -y sudowall ui --config ${q(config)}`);
+    const now = readMode(config);
     out(
-      `The gate starts in observe mode. To block and pause, set "mode": "enforce" in ${q(config)}.`,
+      now.kind === 'ok' && now.mode === 'enforce'
+        ? 'The gate is in ENFORCE mode: risky calls are paused for approval or blocked.'
+        : `The gate is in OBSERVE mode: it records decisions and blocks nothing yet. Turn on blocking with: npx -y sudowall enforce --config ${q(config)}`,
     );
     out('Undo at any time: npx -y sudowall unprotect --apply');
   }

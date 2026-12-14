@@ -281,6 +281,38 @@ function unwrapRemote(entry: Json, flag: string): Json {
   };
 }
 
+/** What a protected entry hands its gate: the `--config` file and a `--mode` override, if any. */
+export interface GateSettings {
+  config?: string;
+  mode?: 'observe' | 'enforce';
+}
+
+/**
+ * Reads the flags `wrap` gets in a protected entry (between `wrap` and `--`). Only these two
+ * matter for status: the gate reads its mode from `--mode` if given, else from the config file.
+ */
+export function gateSettings(entry: Json): GateSettings {
+  const args = Array.isArray(entry['args']) ? (entry['args'] as unknown[]).map(String) : [];
+  const i = args.findIndex((a) => RUNNER.test(a));
+  if (i === -1 || args[i + 1] !== 'wrap') return {};
+  const dash = args.indexOf('--', i);
+  const own = args.slice(i + 2, dash === -1 ? undefined : dash);
+  const out: GateSettings = {};
+  for (let k = 0; k < own.length; k++) {
+    const a = own[k] ?? '';
+    const eq = /^--(config|mode)=(.*)$/.exec(a);
+    const [flag, value] =
+      eq !== null
+        ? [eq[1], eq[2]]
+        : a === '--config' || a === '--mode'
+          ? [a.slice(2), own[++k]]
+          : [];
+    if (flag === 'config' && value !== undefined && value !== '') out.config = value;
+    if (flag === 'mode' && (value === 'observe' || value === 'enforce')) out.mode = value;
+  }
+  return out;
+}
+
 export type Action = 'wrap' | 'unwrap' | 'already' | 'not-wrapped' | 'invalid';
 
 export interface ServerPlan {
@@ -288,6 +320,8 @@ export interface ServerPlan {
   name: string;
   action: Action;
   detail: string;
+  /** For `already`: the config and mode override its gate runs with. */
+  gate?: GateSettings;
 }
 
 export interface FilePlan {
@@ -384,7 +418,13 @@ export function planFile(
       const wrapped = isWrapped(entry);
       if (mode === 'protect') {
         if (wrapped) {
-          servers.push({ group, name, action: 'already', detail: describe(unwrapEntry(entry)) });
+          servers.push({
+            group,
+            name,
+            action: 'already',
+            detail: describe(unwrapEntry(entry)),
+            gate: gateSettings(entry),
+          });
         } else if (
           !isRemote(entry) &&
           (typeof entry['command'] !== 'string' || entry['command'] === '')

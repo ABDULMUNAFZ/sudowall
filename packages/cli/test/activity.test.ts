@@ -46,7 +46,7 @@ describe('activity summary for sudowall status', () => {
     const lines = describeActivity(a, 7, '/x/config.json');
     expect(lines[0]).toBe('Last 7 days: 4 tool calls through the gate.');
     expect(lines[1]).toMatch(/^Observe mode: 1 would have been blocked, 1 would have asked you\./);
-    expect(lines[1]).toContain('"mode": "enforce" in /x/config.json');
+    expect(lines[1]).toContain('npx -y sudowall enforce --config /x/config.json');
     expect(lines[2]).toBe('Enforce mode: 1 blocked, 0 paused for your approval.');
   });
 

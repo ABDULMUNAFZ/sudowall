@@ -133,7 +133,7 @@ export interface Product {
           file: string;
           servers: {
             name: string;
-            state: 'protected' | 'not protected' | 'skipped';
+            state: 'protected' | 'watching only' | 'config missing' | 'not protected' | 'skipped';
             remote: boolean;
             detail: string;
           }[];

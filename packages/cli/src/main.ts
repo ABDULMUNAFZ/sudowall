@@ -6,6 +6,8 @@ import { demoCommand } from './demo.js';
 import { graphCommand, incidentCommand } from './incident-cmd.js';
 import { initCommand } from './init-cmd.js';
 import { protectCommand } from './protect-cmd.js';
+import { doctorCommand } from './doctor-cmd.js';
+import { modeCommand } from './mode.js';
 import { ledgerCommand } from './ledger-cmd.js';
 import { uiCommand } from './ui-cmd.js';
 import { fileURLToPath } from 'node:url';
@@ -48,8 +50,17 @@ Usage:
       file up first. Clients: claude-code, claude-desktop, cursor, all (default).
   sudowall unprotect [--client <name>] [--project <dir>] [--apply]
       Restore the original server entries.
-  sudowall status [--client <name>] [--project <dir>]
-      Show which MCP servers run through the gate.
+  sudowall status [--client <name>] [--project <dir>] [--config <file>]
+      Show which MCP servers run through the gate and what each gate does: protected
+      (enforce), watching only (observe: records, blocks nothing) or not protected.
+  sudowall enforce [--config <file>]
+      Turn on blocking: risky calls are paused for your approval or blocked. Checks the
+      policy loads first. Restart your MCP client afterwards.
+  sudowall observe [--config <file>]
+      Go back to recording decisions without blocking anything.
+  sudowall doctor [--config <file>] [--project <dir>] [--json]
+      Check Node.js, the config, the policy, the mode, every agent's MCP servers and the
+      ledger, and print the command that fixes each problem. Exit 1 if anything failed.
   sudowall wrap [--config <file>] [--mode observe|enforce] -- <command> [args...]
       Run one stdio MCP server behind the gate. Put this in your MCP client's config in place
       of the server command. Speaks MCP on stdin/stdout; logs go to stderr.
@@ -99,6 +110,7 @@ Options:
   --project <dir>     protect, unprotect, status: project folder for .mcp.json and .cursor/mcp.json
                       (default: the current folder)
   --apply             protect, unprotect: write the change (default: show it only)
+  --json              doctor: print the checks as JSON for scripts
   --offline           protect: do not download the pinned package first (it must be cached)
   --format <fmt>      incident: text (default), markdown or json
   --tigergraph        incident: run the graph queries on TigerGraph instead of locally
@@ -243,6 +255,7 @@ export async function main(argv: string[]): Promise<number> {
       tigergraph: { type: 'boolean' },
       // Written by `protect` for remote servers so `unprotect` can restore them; wrap ignores it.
       'remote-entry': { type: 'string' },
+      json: { type: 'boolean' },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -259,8 +272,19 @@ export async function main(argv: string[]): Promise<number> {
   }
   // Interactive commands show the mark; wrap and serve never print to stdout (it carries MCP).
   if (
-    ['demo', 'protect', 'unprotect', 'status', 'ui', 'init'].includes(command) &&
-    values.ci !== true
+    [
+      'demo',
+      'protect',
+      'unprotect',
+      'status',
+      'ui',
+      'init',
+      'enforce',
+      'observe',
+      'doctor',
+    ].includes(command) &&
+    values.ci !== true &&
+    values.json !== true
   ) {
     printBanner(GATEWAY_VERSION);
   }
@@ -290,6 +314,22 @@ export async function main(argv: string[]): Promise<number> {
       config: values.config,
       apply: values.apply === true,
       offline: values.offline === true,
+    });
+  }
+
+  if (command === 'enforce' || command === 'observe') {
+    if (positionals.length > 1) throw new UsageError(`${command} takes no arguments`);
+    return modeCommand(command, { config: values.config, project: values.project });
+  }
+
+  if (command === 'doctor') {
+    if (positionals.length > 1) throw new UsageError('doctor takes no arguments');
+    return doctorCommand({
+      config: values.config,
+      project: values.project,
+      db: values.db,
+      keyDir: values['key-dir'],
+      json: values.json === true,
     });
   }
 
