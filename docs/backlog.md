@@ -44,6 +44,9 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 - Solana and Bitcoin sink recognition.
 - Policy simulation UI ("what would this change have blocked?").
 
+- Replying to the sender of an email (2026-12-15, found while testing the packs). The `everyday` template blocks `send_email` to an address copied from untrusted content (`block-send-to-untrusted`), so "reply to the customer who wrote this email" is blocked too: the address came from the email. `support-agent` asks instead. Options: ask instead of block in `everyday` when the recipient is the content's own sender (needs the provenance index to know a `From` header), or document `simulate` plus an allowlist for teams that reply often. Decide with real usage data; the attack suite's `everyday-exfil-email` case pins today's behaviour.
+- `policy_spend` grows by one row per executed amount and is never pruned. Prune rows older than the longest `total_gt` window of the loaded policy at startup.
+
 ## Approvals and UI
 
 - Keep a waiting approval alive in MCP clients with idle timeouts: while a call waits for a person, send `notifications/progress` when the client gave a `progressToken`. Claude Code aborts a call with no response and no progress for its idle window (30 min for stdio, 5 min for HTTP; its MCP docs, checked 2026-11-04). Today users raise the server's `timeout` instead (`docs/configuration.md`).
