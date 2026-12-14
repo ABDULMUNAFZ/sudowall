@@ -8,13 +8,13 @@ The CI job `dependency audit and licences` failed on `feat/0.9.0` with 16 adviso
 4 high, 10 moderate, 1 low) published after 0.8.0. None are in SudoWall's own code; all are in
 transitive dependencies:
 
-| Package | Vulnerable | Reaches us through | Shipped in the npm package |
-| --- | --- | --- | --- |
-| minimatch | `>=7.4.0 <=11.0.7` | server-filesystem, eslint | yes (demo filesystem server) |
-| glob | `<=14.0.5` | server-filesystem | yes (declared, not imported) |
-| ws | `>=8.0.0 <8.23.0` | viem (demo payments server) | yes |
-| cross-spawn | `>=7.0.0 <7.1.1` | @modelcontextprotocol/sdk | no (development: v1 client tests) |
-| hono, @hono/node-server | `<4.13.16`, `<2.1.6` | @modelcontextprotocol/sdk | no (development) |
+| Package                 | Vulnerable           | Reaches us through          | Shipped in the npm package        |
+| ----------------------- | -------------------- | --------------------------- | --------------------------------- |
+| minimatch               | `>=7.4.0 <=11.0.7`   | server-filesystem, eslint   | yes (demo filesystem server)      |
+| glob                    | `<=14.0.5`           | server-filesystem           | yes (declared, not imported)      |
+| ws                      | `>=8.0.0 <8.23.0`    | viem (demo payments server) | yes                               |
+| cross-spawn             | `>=7.0.0 <7.1.1`     | @modelcontextprotocol/sdk   | no (development: v1 client tests) |
+| hono, @hono/node-server | `<4.13.16`, `<2.1.6` | @modelcontextprotocol/sdk   | no (development)                  |
 
 Checked on 2026-12-15 against the npm registry: the patched versions exist, and the chosen ones
 are older than a week (pnpm's minimum release age), and in the same major version as the ranges
