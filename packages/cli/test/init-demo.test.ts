@@ -81,7 +81,7 @@ describe('init', () => {
     const r = cli(['init', '--dir', tmp(), '--template', 'nope']);
     expect(r.code).toBe(2);
     expect(r.stderr).toMatch(
-      /unknown template "nope"; available: dodo-payments, everyday, money-moving/,
+      /unknown template "nope"; available: devops-agent, dodo-payments, everyday, money-moving, support-agent/,
     );
   });
 });
