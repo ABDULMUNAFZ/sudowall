@@ -40,6 +40,17 @@ export interface PipelineVerdict {
   provenance?: ProvenanceReport | null;
   /** Set when the policy could not be evaluated and the failure stance gave the verdict. */
   policyError?: { code: string; message: string } | null;
+  /**
+   * Held from the decision until the call ends, so rolling budgets count calls still in flight.
+   * The session settles it exactly once: `spent` when the upstream may have acted.
+   */
+  reservation?: Reservation;
+}
+
+/** An amount counted against rolling budgets while its call is in flight. */
+export interface Reservation {
+  /** `true`: keep it as spent (persisted). `false`: the call did not run; drop it. Idempotent. */
+  settle(spent: boolean): void;
 }
 
 /** Content a server returned outside a tool call (resource read, prompt). */
@@ -63,7 +74,10 @@ export interface DecisionPipeline {
   /** Returns the provenance source recorded for this result, if any. */
   onToolResult?(event: ToolResultEvent): Source | null;
   onContent?(content: ObservedContent): void;
-  /** Called once a forwarded call returned a successful result (updates policy state). */
+  /**
+   * Called once a forwarded call returned a successful result (updates policy state). Amounts are
+   * recorded through the verdict's reservation instead.
+   */
   onExecuted?(call: ToolCallEvent): void;
   /** Names a provenance source for people (server/tool, or a policy list); never content. */
   describeSource?(sourceId: string): string | undefined;

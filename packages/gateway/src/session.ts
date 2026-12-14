@@ -27,7 +27,7 @@ import {
 import type { Logger } from './log.js';
 import { MemoryNameStore, Namespacer, type NameStore } from './namespacing.js';
 import type { ApprovalChannel, ApprovalOutcome } from './approvals.js';
-import type { DecisionPipeline, PipelineVerdict } from './pipeline.js';
+import type { DecisionPipeline, PipelineVerdict, Reservation } from './pipeline.js';
 import type { EventSink } from './sinks.js';
 import { applyEdits, nodeValue, setMember, type Edit } from './splice.js';
 import {
@@ -68,7 +68,8 @@ interface Pending {
   upstreamIdKey: string | undefined;
   progressToken: string | undefined;
   timer: NodeJS.Timeout | undefined;
-  toolCall: { event: ToolCallEvent; startedAt: number } | undefined;
+  toolCall:
+    { event: ToolCallEvent; startedAt: number; reservation: Reservation | undefined } | undefined;
   cancelled: boolean;
   /** True once the request was sent to the upstream; only then is the upstream told to cancel. */
   forwarded: boolean;
@@ -915,7 +916,7 @@ export class Session {
       provenance: verdict.provenance ?? null,
       decision,
     };
-    p.toolCall = { event, startedAt: Date.now() };
+    p.toolCall = { event, startedAt: Date.now(), reservation: verdict.reservation };
     // Write-ahead: the call is recorded before anything reaches the upstream.
     let recorded = true;
     try {
@@ -1492,6 +1493,18 @@ export class Session {
     const call = p.toolCall;
     if (call === undefined) return Promise.resolve();
     p.toolCall = undefined; // exactly one result event per call
+    // Rolling budgets: once forwarded, a call that timed out or was cancelled may still have run
+    // upstream, so its amount stays counted (fail closed). An error answer or no forward frees it.
+    const spent =
+      p.forwarded && (outcome === 'ok' || outcome === 'timeout' || outcome === 'cancelled');
+    try {
+      call.reservation?.settle(spent);
+    } catch (e) {
+      this.log.error('POLICY STATE FAILED: a budget amount could not be recorded', {
+        eventId: call.event.id,
+        error: (e as Error).message,
+      });
+    }
     const event: ToolResultEvent = {
       schemaVersion: EVENT_SCHEMA_VERSION,
       id: randomUUID(),

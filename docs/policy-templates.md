@@ -81,4 +81,4 @@ For a coding or DevOps agent with shell, cloud and database tools. Everything in
 
 ## Daily budgets
 
-`money-moving` asks once payments in the last 24 hours would pass 0.05 ETH (`ask-over-daily-budget`), and `support-agent` once refunds would pass 200 USD. Budgets use the `total_gt` condition (docs/policy-dsl.md): only calls that ran count, and the history is kept in the state database across gateway restarts. Change the amount and window to fit your agent.
+`money-moving` asks once payments in the last 24 hours would pass 0.05 ETH (`ask-over-daily-budget`), and `support-agent` once refunds would pass 200 USD. Budgets use the `total_gt` condition (docs/policy-dsl.md): calls that ran or are still running count (so refunds sent in parallel cannot slip past), and the history is kept in the state database across gateway restarts. Change the amount and window to fit your agent.

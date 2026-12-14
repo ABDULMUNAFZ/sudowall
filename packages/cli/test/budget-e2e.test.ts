@@ -78,4 +78,30 @@ describe('daily refund budget through the gateway (support-agent policy)', () =>
       await c.close();
     }
   }, 90_000);
+
+  it('counts refunds still in flight: five sent at once cannot all pass the 200 USD budget', async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), 'sw-budget-par-'));
+    // A 5-second approval timeout (the minimum): the paused refund is denied when it runs out.
+    const files = writeQuickDemoConfig(stateDir, demoAssets(), 5);
+    const c = await gateway(stateDir, files.configPath);
+    try {
+      const results = await Promise.all(
+        Array.from(
+          { length: 5 },
+          () =>
+            c.callTool({
+              name: 'issue_refund',
+              arguments: { order_id: 'A-1003', amount: '45.00', currency: 'USD' },
+            }) as Promise<Result>,
+        ),
+      );
+      const ran = results.filter((r) => r.isError !== true);
+      expect(ran).toHaveLength(4); // 180 USD; the fifth would make 225
+      const stopped = results.filter((r) => r.isError === true);
+      expect(stopped).toHaveLength(1);
+      expect(ruleIds(stopped[0] ?? {})).toContain('ask-refunds-over-daily-budget');
+    } finally {
+      await c.close();
+    }
+  }, 90_000);
 });
