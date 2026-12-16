@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { count, incidentFailureText, incidentLedgerText } from './text.js';
+import { count, incidentFailureText, incidentLedgerText, staleGates } from './text.js';
 
 describe('count', () => {
   it('one is singular; zero and more are plural', () => {
@@ -47,5 +47,17 @@ describe('incident lead line', () => {
   it('is absent for a verified ledger and for one from a newer SudoWall', () => {
     expect(incidentFailureText({ ...base, ok: true })).toBeUndefined();
     expect(incidentFailureText({ ...base, ok: false, newerVersion: true })).toBeUndefined();
+  });
+});
+
+describe('staleGates', () => {
+  it('names the servers whose gate last ran in the other mode', () => {
+    const live = [
+      { server: 'files', mode: 'observe' as const },
+      { server: 'payments', mode: 'enforce' as const },
+    ];
+    expect(staleGates('enforce', live)).toEqual(['files']);
+    expect(staleGates('observe', live)).toEqual(['payments']);
+    expect(staleGates('enforce', [])).toEqual([]);
   });
 });

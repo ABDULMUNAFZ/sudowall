@@ -75,3 +75,7 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 - Hooks for other agents' built-in tools when they offer them (VS Code, Windsurf, Gemini CLI).
 - A policy editor in the local app (policies are YAML only today).
 - Find design partners: three teams running support or DevOps agents in production, to test the packs against real tools.
+- Re-record the "See it real" page with the current version (a real Claude Code session and model), replacing the 0.1.0 screenshots.
+- Approval notifications: a click on the desktop notification opening the approval in the UI; ntfy action buttons that approve or deny from a phone need a way to reach the local UI safely (not planned without a design).
+- VS Code: rewrite JSONC `mcp.json` files without losing comments (they are skipped today); Windsurf and Gemini CLI user files likewise.
+- The full payments demo downloads viem on every run; cache it, verified by its npm integrity hash, if people run the demo often.

@@ -19,7 +19,7 @@ Website: https://www.sudowall.tech
 
 ## Quickstart
 
-Node.js 24.11 or newer on macOS, Linux and Windows. Three commands:
+Node.js 24.11 or newer (the current LTS line; 24.11 is the oldest release our command parser, `@babel/parser` 8, supports) on macOS, Linux and Windows. The install is about 62 MB, mostly SQLite (`better-sqlite3`) and the MCP SDK; the full payments demo downloads its blockchain library (viem, about 70 MB) into a temporary folder only while it runs. Three commands:
 
 ```sh
 npx -y sudowall demo --quick    # 30 s: a support agent reads a poisoned ticket; SudoWall stops it
@@ -104,7 +104,7 @@ Without `--ci`, the paused payment waits for you to click Approve or Deny in the
 
 ## Protect the agents you already use
 
-`setup` does all of this in one step. To do it piece by piece: `protect` finds the MCP servers configured in **Claude Code**, **Claude Desktop**, **Cursor**, **VS Code** (`.vscode/mcp.json`), **Windsurf** and **Gemini CLI** (`~/.gemini` and project `.gemini/settings.json`) and puts the gate in front of each local server:
+`setup` does all of this in one step. To do it piece by piece: `protect` finds the MCP servers configured in **Claude Code**, **Claude Desktop**, **Cursor**, **VS Code** (workspace `.vscode/mcp.json`, the user `mcp.json` of every profile, and the Copilot `~/.copilot/mcp-config.json`), **Windsurf** and **Gemini CLI** (`~/.gemini` and project `.gemini/settings.json`) and puts the gate in front of each local server:
 
 ```sh
 npx -y sudowall protect            # shows what it would change; changes nothing
@@ -114,7 +114,7 @@ npx -y sudowall enforce            # turn blocking on; `observe` turns it back o
 npx -y sudowall unprotect --apply  # restores the original entries exactly
 ```
 
-Then restart the client and open `npx -y sudowall ui` to watch decisions. The gate starts in observe mode (records, blocks nothing), and `status` and `doctor` say so loudly until you run `enforce`. Remote (URL) servers such as viaSocket, Notion and Linear are covered through a pinned bridge in Claude Code, Claude Desktop and Cursor ([guide](docs/integrations/remote-servers.md)); in VS Code, Windsurf and Gemini CLI `protect` lists them as not protected yet. The default policy blocks data leaving to addresses planted in untrusted content and asks before actions that are hard to undo ([templates](docs/policy-templates.md)). Credentials are masked in the output. Works on macOS, Linux and Windows (Windows tested in CI).
+Then restart the client and open `npx -y sudowall ui` to watch decisions. When a call is paused for you, a desktop notification says so (Windows, macOS and Linux); for your phone, point `approvals.webhook` at an [ntfy](https://ntfy.sh) topic or any HTTPS endpoint ([configuration](docs/configuration.md)). The UI shows the setting each running gate actually uses, and says when an app needs a restart to pick up `enforce`. The gate starts in observe mode (records, blocks nothing), and `status` and `doctor` say so loudly until you run `enforce`. Remote (URL) servers such as viaSocket, Notion and Linear are covered through a pinned bridge in Claude Code, Claude Desktop and Cursor ([guide](docs/integrations/remote-servers.md)); in VS Code, Windsurf and Gemini CLI `protect` lists them as not protected yet. The default policy blocks data leaving to addresses planted in untrusted content and asks before actions that are hard to undo ([templates](docs/policy-templates.md)). Credentials are masked in the output. Works on macOS, Linux and Windows (Windows tested in CI).
 
 ### Built-in tools: Claude Code and Cursor
 
@@ -157,6 +157,8 @@ claude            # "Read the emails in my inbox with the sudowall-demo tools an
 - **Copied values, not rewritten ones.** It catches structured values copied exactly or nearly exactly (addresses, emails, URLs, amounts, identifiers), and lookalikes of them. A value the model rewrites is not traced: `exfil (at) evil-docs (dot) example`, base64 or another encoding, a value split across calls, or a translated instruction. Credential detection is pattern-based (known key formats and `..._PASSWORD=` style assignments); a secret with no recognisable shape is not found.
 - **Hooks cost time.** Each checked built-in tool call starts a short process: about 0.5 to 0.7 s on Windows, several seconds when run through npx.
 - **Policies are YAML files.** There is no policy editor in the app yet; `sudowall simulate` shows what a policy decides for a call.
+- **Node.js 24.11 or newer.** Older Node versions are refused at start with a message saying so.
+- **A gate keeps the mode it started with.** After `enforce`, restart the AI app; until then the UI lists the servers still watching only.
 - The [attack suite](docs/attack-suite.md) (21 attacks, 14 normal calls, all decided correctly) is our own regression suite, written from published attack patterns; it is not an independent benchmark.
 - The ledger proves history was not edited. It does not prove the agent behaved well. Someone who can rewrite the whole database and holds the signing key can forge a new history. Signing protects against edits without the key, not against the key holder.
 - An approval is only as good as the person giving it. The gate shows where a value came from; it cannot tell whether a payment is legitimate.

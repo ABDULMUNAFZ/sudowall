@@ -1,7 +1,13 @@
 import { useState } from 'react';
-import type { Api, Approval, FeedItem, Incident, Product } from './api.js';
+import type { Api, Approval, FeedItem, Incident, LiveMode, Product } from './api.js';
 import { approvalWords, outcome, plainReason, sentence } from './describe.js';
-import { incidentFailureText, incidentLedgerText, visible, visibleJson } from './text.js';
+import {
+  incidentFailureText,
+  incidentLedgerText,
+  staleGates,
+  visible,
+  visibleJson,
+} from './text.js';
 
 export const time = (ts: string | number) => new Date(ts).toLocaleTimeString();
 
@@ -317,20 +323,26 @@ export function Command({ cmd }: { cmd: string }) {
   );
 }
 
-/** Watching only (observe) or protecting (enforce), with the switch when it can be changed. */
+/**
+ * Watching only (observe) or protecting (enforce), with the switch when it can be changed. The
+ * saved setting is what a gate starts with; `live` says what each running gate actually used.
+ */
 export function ModeBanner({
   product,
   api,
   onChanged,
+  live,
 }: {
   product: Product;
   api: Api;
   onChanged: () => void;
+  live: readonly LiveMode[];
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const { mode, canChangeMode, path } = product.config;
   const protecting = mode === 'enforce';
+  const stale = staleGates(mode, live);
   const change = (next: 'observe' | 'enforce') => {
     setBusy(true);
     setNote(null);
@@ -362,6 +374,14 @@ export function ModeBanner({
             ? 'Risky actions wait for your decision and leaks are blocked.'
             : 'SudoWall records every action and shows what it would do, but stops nothing yet.'}
         </p>
+        {stale.length > 0 && (
+          <p className="note-line" role="status" data-testid="stale-gates">
+            {protecting ? 'Not protected yet' : 'Still blocking'}:{' '}
+            <strong>{stale.join(', ')}</strong> last ran{' '}
+            {protecting ? 'in watching-only mode' : 'with protection on'}. A gate keeps the setting
+            it started with: restart Claude Code, Claude Desktop or Cursor to apply this one.
+          </p>
+        )}
         {note !== null && <p className="note-line">{note}</p>}
       </div>
       {canChangeMode ? (

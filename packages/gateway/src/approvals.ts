@@ -1,8 +1,8 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { parseLossless, type Config, type JsonValue, type ToolCallEvent } from '@sudowall/core';
 import { migrateComponent, type StateDb } from '@sudowall/ledger';
 import type { Logger } from './log.js';
+import { notifyDesktop, notifyWebhook } from './notify.js';
 
 const MIGRATIONS = [
   `
@@ -219,7 +219,16 @@ export class DbApprovalChannel implements ApprovalChannel {
       expiresAt: created + this.cfg.timeoutSeconds * 1000,
     });
     this.log.info('approval requested', { approvalId: row.id, eventId: req.call.id });
-    if (this.cfg.notify) notify(req.call, this.log);
+    const notice = {
+      approvalId: row.id,
+      server: req.call.server.id,
+      tool: req.call.tool,
+      expiresAt: row.expiresAt,
+    };
+    if (this.cfg.notify) notifyDesktop(notice, this.log, created);
+    if (this.cfg.webhook !== undefined) {
+      void notifyWebhook(this.cfg.webhook, notice, this.log, created);
+    }
     for (;;) {
       const cur = store.get(row.id);
       if (cur === undefined) throw new Error('approval disappeared from the state database');
@@ -244,27 +253,5 @@ export class DbApprovalChannel implements ApprovalChannel {
       }
       await new Promise((r) => setTimeout(r, this.cfg.pollIntervalMs));
     }
-  }
-}
-
-/** Best-effort Linux desktop notification. No call content: only the server and tool names. */
-function notify(call: ToolCallEvent, log: Logger): void {
-  if (process.platform !== 'linux') return;
-  try {
-    const child = spawn(
-      'notify-send',
-      [
-        '--app-name=SudoWall',
-        'Approval needed',
-        `${call.server.id}/${call.tool} is waiting for your decision in the SudoWall UI.`,
-      ],
-      { stdio: 'ignore', detached: false },
-    );
-    child.on('error', (e) => {
-      log.debug('notify-send unavailable', { error: e.message });
-    });
-    child.unref();
-  } catch (e) {
-    log.debug('notify-send failed', { error: (e as Error).message });
   }
 }

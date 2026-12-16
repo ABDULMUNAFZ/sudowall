@@ -640,3 +640,86 @@ describe('sudowall protect / status / unprotect (CLI, fake home)', () => {
     expect(r.stderr).toMatch(/unknown client "zed"/);
   });
 });
+
+describe('VS Code user-level MCP files', () => {
+  const WIN = { ...O, platform: 'win32' as const };
+  const entry = {
+    type: 'stdio',
+    command: 'npx',
+    args: ['-y', '@modelcontextprotocol/server-memory'],
+  };
+
+  function vscodeHome() {
+    const home = tmp();
+    const project = join(home, 'proj');
+    const appData = join(home, 'AppData', 'Roaming');
+    const user = join(appData, 'Code', 'User');
+    const profile = join(user, 'profiles', '-6a1b2c3d');
+    const copilot = join(home, '.copilot');
+    for (const d of [project, profile, join(user, 'profiles', 'no-mcp'), copilot]) {
+      mkdirSync(d, { recursive: true });
+    }
+    const files = {
+      user: join(user, 'mcp.json'),
+      profile: join(profile, 'mcp.json'),
+      copilot: join(copilot, 'mcp-config.json'),
+    };
+    writeFileSync(files.user, JSON.stringify({ servers: { memory: entry } }, null, 2));
+    writeFileSync(files.profile, JSON.stringify({ servers: { memory: entry } }, null, 2));
+    writeFileSync(files.copilot, JSON.stringify({ mcpServers: { memory: entry } }, null, 2));
+    return { home, project, appData, files };
+  }
+
+  it('protects the default profile, every other profile with a file, and the Copilot file', () => {
+    const { home, project, appData, files } = vscodeHome();
+    const { plans, missing } = planAll(['vscode'], 'protect', {
+      ...WIN,
+      home,
+      project,
+      env: { APPDATA: appData },
+    });
+    expect(plans.map((p) => [p.file, p.servers[0]?.group.scope])).toEqual([
+      [files.user, 'user'],
+      [files.profile, 'user profile -6a1b2c3d'],
+      [files.copilot, 'Copilot user'],
+    ]);
+    // The workspace file is still looked for; profiles without a file are not listed.
+    expect(missing.map((m) => m.file)).toEqual([join(project, '.vscode', 'mcp.json')]);
+    for (const p of plans) {
+      expect(p.servers.map((s) => s.action)).toEqual(['wrap']);
+      const next = JSON.parse(p.next ?? '{}') as Record<
+        string,
+        Record<string, { command: string; type?: string }>
+      >;
+      const key = p.file === files.copilot ? 'mcpServers' : 'servers';
+      expect(next[key]?.['memory']?.command).toBe('cmd');
+      expect(next[key]?.['memory']?.type).toBe('stdio');
+    }
+  });
+
+  it('uses $COPILOT_HOME when it is set', () => {
+    const { home, project, appData } = vscodeHome();
+    const elsewhere = join(home, 'copilot-home');
+    const { missing } = planAll(['vscode'], 'protect', {
+      ...WIN,
+      home,
+      project,
+      env: { APPDATA: appData, COPILOT_HOME: elsewhere },
+    });
+    expect(missing.map((m) => m.file)).toContain(join(elsewhere, 'mcp-config.json'));
+  });
+
+  it('skips a user mcp.json with comments instead of rewriting it', () => {
+    const { home, project, appData, files } = vscodeHome();
+    writeFileSync(files.user, '{\n  // mine\n  "servers": {}\n}\n');
+    const { plans, skipped } = planAll(['vscode'], 'protect', {
+      ...WIN,
+      home,
+      project,
+      env: { APPDATA: appData },
+    });
+    expect(skipped.map((s) => s.file)).toEqual([files.user]);
+    expect(plans.map((p) => p.file)).not.toContain(files.user);
+    expect(readFileSync(files.user, 'utf8')).toContain('// mine');
+  });
+});

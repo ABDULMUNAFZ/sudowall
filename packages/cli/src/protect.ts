@@ -3,6 +3,7 @@ import {
   closeSync,
   existsSync,
   openSync,
+  readdirSync,
   readFileSync,
   renameSync,
   statSync,
@@ -48,8 +49,68 @@ export const CLIENT_NAMES: Record<ClientId, string> = {
  */
 const REMOTE_BRIDGE: ReadonlySet<ClientId> = new Set(['claude-code', 'claude-desktop', 'cursor']);
 
-/** The key holding the servers: VS Code's `.vscode/mcp.json` uses `servers`. */
-const serversKey = (client: ClientId) => (client === 'vscode' ? 'servers' : 'mcpServers');
+/**
+ * The key holding the servers: VS Code's own `mcp.json` files use `servers`; its Copilot harness
+ * file (`mcp-config.json`) uses `mcpServers`, like every other client.
+ */
+const serversKey = (client: ClientId, file: string) =>
+  client === 'vscode' && basename(file) === 'mcp.json' ? 'servers' : 'mcpServers';
+
+/**
+ * VS Code's user folders (stable, then Insiders when installed). Per VS Code's settings docs:
+ * `%APPDATA%\Code\User`, `~/Library/Application Support/Code/User`, `~/.config/Code/User`.
+ */
+function vscodeUserDirs(home: string, platform: NodeJS.Platform, env: NodeJS.ProcessEnv): string[] {
+  const base =
+    platform === 'win32'
+      ? (env['APPDATA'] ?? join(home, 'AppData', 'Roaming'))
+      : platform === 'darwin'
+        ? join(home, 'Library', 'Application Support')
+        : join(home, '.config');
+  const stable = join(base, 'Code', 'User');
+  const insiders = join(base, 'Code - Insiders', 'User');
+  return existsSync(insiders) ? [stable, insiders] : [stable];
+}
+
+/**
+ * VS Code's user-level MCP files: the default profile's `User/mcp.json`, each other profile's
+ * `User/profiles/<id>/mcp.json` (VS Code's userDataProfile.ts), and the Copilot harness file
+ * (`$COPILOT_HOME/mcp-config.json`, else `~/.copilot/mcp-config.json`).
+ */
+function vscodeUserFiles(
+  home: string,
+  platform: NodeJS.Platform,
+  env: NodeJS.ProcessEnv,
+): { file: string; scope: string }[] {
+  const files: { file: string; scope: string }[] = [];
+  for (const user of vscodeUserDirs(home, platform, env)) {
+    const insiders = user.includes('Code - Insiders') ? ' (Insiders)' : '';
+    files.push({ file: join(user, 'mcp.json'), scope: `user${insiders}` });
+    const profiles = join(user, 'profiles');
+    let ids: string[] = [];
+    try {
+      ids = readdirSync(profiles, { withFileTypes: true })
+        .filter((d) => d.isDirectory())
+        .map((d) => d.name)
+        .sort();
+    } catch {
+      // no profiles
+    }
+    for (const id of ids) {
+      const file = join(profiles, id, 'mcp.json');
+      if (existsSync(file)) files.push({ file, scope: `user profile ${id}${insiders}` });
+    }
+  }
+  const copilot = env['COPILOT_HOME'];
+  files.push({
+    file: join(
+      copilot !== undefined && copilot !== '' ? copilot : join(home, '.copilot'),
+      'mcp-config.json',
+    ),
+    scope: 'Copilot user',
+  });
+  return files;
+}
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -116,9 +177,10 @@ export function configFiles(
         { file: join(project, '.cursor', 'mcp.json'), scope: 'project' },
       ];
     case 'vscode':
-      // The workspace file. The user-profile file lives in VS Code's own settings folder,
-      // whose location depends on the profile; it is not changed.
-      return [{ file: join(project, '.vscode', 'mcp.json'), scope: 'project' }];
+      return [
+        ...vscodeUserFiles(home, platform, env),
+        { file: join(project, '.vscode', 'mcp.json'), scope: 'project' },
+      ];
     case 'windsurf':
       return [{ file: join(home, '.codeium', 'windsurf', 'mcp_config.json'), scope: 'global' }];
     case 'gemini-cli':
@@ -137,7 +199,7 @@ export function serverGroups(
   doc: Json,
 ): ServerGroup[] {
   const groups: ServerGroup[] = [];
-  const key = serversKey(client);
+  const key = serversKey(client, file);
   if (isObj(doc[key])) {
     groups.push({ client, file, key, at: [], scope: scope === 'user and local' ? 'user' : scope });
   }

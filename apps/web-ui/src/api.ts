@@ -52,6 +52,14 @@ export interface State {
   recentApprovals: Approval[];
   feed: FeedItem[];
   ledger: { entries: number; lastSeq: number | null; lastCheckpointSeq: number | null };
+  /** The mode each server's gate used for its latest call in the last 24 hours. */
+  live: LiveMode[];
+}
+
+export interface LiveMode {
+  server: string;
+  mode: 'observe' | 'enforce';
+  ts: string;
 }
 
 export type VerifyResult =

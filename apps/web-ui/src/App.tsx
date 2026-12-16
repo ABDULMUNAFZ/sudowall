@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Api, takeToken, type Product, type State } from './api.js';
 import { createPoller } from './poll.js';
+import { staleGates } from './text.js';
 import {
   Activity,
   Agents,
@@ -207,6 +208,9 @@ export function App() {
         {product !== null && (
           <p className={`side-mode ${product.config.mode === 'enforce' ? 'on' : 'off'}`}>
             {product.config.mode === 'enforce' ? 'Protecting' : 'Watching only'}
+            {staleGates(product.config.mode, state?.live ?? []).length > 0 && (
+              <small>restart your AI app to apply</small>
+            )}
             <small>v{product.version}</small>
           </p>
         )}

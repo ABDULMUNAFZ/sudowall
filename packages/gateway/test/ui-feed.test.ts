@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { Event } from '@sudowall/core';
 import { ANCHOR_FILE, Ledger, loadOrCreateKeys } from '@sudowall/ledger';
 import { silentLogger } from '../src/log.js';
-import { startUiServer, type RunningUi } from '../src/ui-server.js';
+import { liveModes, startUiServer, type RunningUi } from '../src/ui-server.js';
+import { openStateDb } from '@sudowall/ledger';
 import { tempDir } from './helpers.js';
 
 const SERVER = { id: 'evm', name: 'evm-mcp', version: '1.0.0', transport: 'stdio' } as const;
@@ -176,5 +177,41 @@ describe('UI activity feed', () => {
     expect(body.ledger.message).toMatch(/ROLLBACK/);
     expect(body.pathTruncated).toBe(false);
     expect(body.unreadableEntries).toEqual([]);
+  });
+});
+
+describe('live gate modes', () => {
+  it('reports the mode each server last used in the last 24 hours, not the saved setting', () => {
+    const dir = tempDir();
+    const keyDir = join(dir, 'keys');
+    const path = join(dir, 'ledger.db');
+    const ledger = Ledger.open({
+      path,
+      keys: loadOrCreateKeys(keyDir),
+      anchorPath: join(keyDir, ANCHOR_FILE),
+    });
+    const at = (iso: string, server: string, mode: 'observe' | 'enforce'): Event => {
+      const e = toolCall(0) as Extract<Event, { type: 'tool.call' }>;
+      return {
+        ...e,
+        ts: iso,
+        server: { ...SERVER, id: server },
+        decision: { ...e.decision, mode },
+      };
+    };
+    ledger.append(at('2026-12-15T09:00:00.000Z', 'old', 'observe')); // over 24 hours ago
+    ledger.append(at('2026-12-17T08:00:00.000Z', 'files', 'enforce'));
+    ledger.append(at('2026-12-17T09:00:00.000Z', 'files', 'observe')); // latest for files
+    ledger.append(at('2026-12-17T09:30:00.000Z', 'evm', 'enforce'));
+    ledger.close();
+    const db = openStateDb(path);
+    try {
+      expect(liveModes(db, Date.parse('2026-12-17T10:00:00.000Z'))).toEqual([
+        { server: 'evm', mode: 'enforce', ts: '2026-12-17T09:30:00.000Z' },
+        { server: 'files', mode: 'observe', ts: '2026-12-17T09:00:00.000Z' },
+      ]);
+    } finally {
+      db.close();
+    }
   });
 });
