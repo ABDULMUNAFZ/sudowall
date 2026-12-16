@@ -9,3 +9,4 @@ export * from './versioning.js';
 export * from './raw-json.js';
 export * from './canonical.js';
 export * from './glob.js';
+export * from './secrets.js';
