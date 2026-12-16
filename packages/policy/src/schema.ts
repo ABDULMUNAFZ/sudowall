@@ -1,4 +1,4 @@
-import { NearKindSchema } from '@sudowall/core';
+import { NearKindSchema, ValueKindSchema } from '@sudowall/core';
 import { z } from 'zod';
 
 /** Kinds a policy can name for sink arguments and lists (those provenance normalises today). */
@@ -16,6 +16,12 @@ export const DecimalSchema = z
 
 const ArgSchema = z.strictObject({
   path: PointerSchema,
+  /**
+   * More places the same argument can be given, read as further values of it: an email sink's
+   * `to` with `also: [/cc, /bcc]`. Every value is checked; the call is as restrictive as its most
+   * restrictive value. Not for amounts.
+   */
+  also: z.array(PointerSchema).min(1).max(16).optional(),
   kind: PolicyKindSchema,
   /** Amounts need a unit. Today only a fixed unit is supported (`unit: { value: ETH }`). */
   unit: z.strictObject({ value: z.string().regex(/^[A-Za-z0-9]{1,16}$/) }).optional(),
@@ -24,7 +30,8 @@ const ArgSchema = z.strictObject({
 const SinkSchema = z.strictObject({
   id: IdSchema,
   server: GlobSchema.default('*'),
-  tool: GlobSchema,
+  /** One tool-name glob, or several (the sink matches a tool any of them matches). */
+  tool: z.union([GlobSchema, z.array(GlobSchema).min(1).max(32)]),
   args: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), ArgSchema),
 });
 
@@ -47,9 +54,22 @@ const Leaf = z.union([
         .array(z.enum(['exact', 'normalized']))
         .min(1)
         .default(['exact', 'normalized']),
+      /** Only values of these kinds count (default: every kind, amounts included). */
+      kinds: z.array(ValueKindSchema).min(1).optional(),
     }),
   }),
-  z.strictObject({ ...Ref, near: z.array(NearKindSchema).min(1) }),
+  z.strictObject({
+    ...Ref,
+    near: z.array(NearKindSchema).min(1),
+    /** Only near matches whose sources are at least this untrusted (default: any source). */
+    label: LabelSchema.optional(),
+  }),
+  /**
+   * True when a string in the value carries a credential: a provider key or token (AWS, GitHub,
+   * OpenAI, Anthropic, Slack, Stripe, Google), a private key block, a JWT or bearer token, or an
+   * assignment such as `DB_PASSWORD=...` (see `@sudowall/core` `findSecrets`).
+   */
+  z.strictObject({ ...Ref, secret: z.literal(true) }),
   z.strictObject({ session_tainted: z.literal(true) }),
   z.strictObject({ ...Ref, ...IfMissing, in_list: IdSchema }),
   z.strictObject({ ...Ref, ...IfMissing, equals: z.string() }),

@@ -112,8 +112,9 @@ export class PolicyPipeline implements DecisionPipeline {
     if (values.length === 0) return;
     const state = this.deps.state();
     const at = new Date(call.ts);
+    const origin = { sessionId: call.sessionId, callEventId: call.id };
     for (const v of values) {
-      state.recordExecuted(this.policy.doc.name, v.sinkId, v.arg, v.value, at);
+      state.recordExecuted(this.policy.doc.name, v.sinkId, v.arg, v.value, at, origin);
     }
   }
 
@@ -145,11 +146,11 @@ export class PolicyPipeline implements DecisionPipeline {
     const entry: InFlight = { amounts, at };
     this.inFlight.add(entry);
     const reservation: Reservation = {
-      settle: (spent) => {
+      settle: (spent, origin) => {
         if (!this.inFlight.delete(entry) || !spent) return;
         const state = this.deps.state();
         for (const a of amounts) {
-          state.recordAmount(this.policy.doc.name, a.sinkId, a.arg, a.amount, at);
+          state.recordAmount(this.policy.doc.name, a.sinkId, a.arg, a.amount, at, origin);
         }
       },
     };

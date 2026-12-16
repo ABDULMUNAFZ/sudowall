@@ -2,7 +2,6 @@ import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStateDb } from '@sudowall/ledger';
 import { describe, expect, it } from 'vitest';
 import {
   compilePolicy,
@@ -12,7 +11,7 @@ import {
   PolicyError,
   PolicyStateStore,
 } from '../src/index.js';
-import { ADDR, BASE } from './helpers.js';
+import { ADDR, BASE, testLedger } from './helpers.js';
 
 const errorOf = (f: () => unknown): string => {
   try {
@@ -309,21 +308,27 @@ describe('PolicyStateStore', () => {
     const path = join(mkdtempSync(join(tmpdir(), 'tg-policy-')), 'ledger.db');
     const key = randomBytes(32);
     const value = ADDR.trusted.toLowerCase();
-    let db = openStateDb(path);
-    let s = new PolicyStateStore(db, key);
+    let ledger = testLedger(path);
+    let s = new PolicyStateStore(ledger, key);
     expect(s.hasExecuted('p', 'pay', 'to', value)).toBe(false);
     s.recordExecuted('p', 'pay', 'to', value, new Date());
     s.recordExecuted('p', 'pay', 'to', value, new Date()); // idempotent
-    db.close();
-    db = openStateDb(path);
-    s = new PolicyStateStore(db, key);
+    ledger.close();
+    ledger = testLedger(path);
+    s = new PolicyStateStore(ledger, key);
     expect(s.hasExecuted('p', 'pay', 'to', value)).toBe(true);
     expect(s.hasExecuted('p', 'pay', 'amount', value)).toBe(false);
-    expect(new PolicyStateStore(db, randomBytes(32)).hasExecuted('p', 'pay', 'to', value)).toBe(
+    expect(new PolicyStateStore(ledger, randomBytes(32)).hasExecuted('p', 'pay', 'to', value)).toBe(
       false,
     );
-    db.pragma('wal_checkpoint(TRUNCATE)');
-    db.close();
+    const firstSeen = ledger.db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM ledger_entries WHERE type = 'policy.state' AND event_json LIKE '%first-seen%'",
+      )
+      .get() as { n: number };
+    expect(firstSeen.n).toBe(1); // recorded once, in the ledger
+    ledger.db.pragma('wal_checkpoint(TRUNCATE)');
+    ledger.close();
     expect(readFileSync(path).includes(Buffer.from(value.slice(2)))).toBe(false);
   });
 });

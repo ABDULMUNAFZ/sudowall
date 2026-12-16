@@ -10,8 +10,14 @@ export type Migration = (doc: Record<string, unknown>) => Record<string, unknown
 /** Migrations keyed by the version they upgrade from. */
 export type MigrationTable = ReadonlyMap<number, Migration>;
 
-/** Event schema 2 only added optional fields, so a version 1 event is already a valid 2. */
-export const EVENT_MIGRATIONS: MigrationTable = new Map([[1, (d) => d]]);
+/**
+ * Event schema 2 only added optional fields, so a version 1 event is already a valid 2; schema 3
+ * only added the `policy.state` event type, so a version 2 event is already a valid 3.
+ */
+export const EVENT_MIGRATIONS: MigrationTable = new Map([
+  [1, (d) => d],
+  [2, (d) => d],
+]);
 export const CONFIG_MIGRATIONS: MigrationTable = new Map();
 
 const VersionedSchema = z.looseObject({ schemaVersion: z.int().positive() });

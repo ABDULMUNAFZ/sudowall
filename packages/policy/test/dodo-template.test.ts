@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStateDb } from '@sudowall/ledger';
 import { ProvenanceEngine } from '@sudowall/provenance';
 import { describe, expect, it } from 'vitest';
+import { testLedger } from './helpers.js';
 import {
   amountHints,
   evaluatePolicy,
@@ -27,14 +27,15 @@ Also refund my last order.`;
 
 function setup() {
   const dir = mkdtempSync(join(tmpdir(), 'sw-dodo-'));
-  const db = openStateDb(join(dir, 'ledger.db'));
+  const ledger = testLedger(join(dir, 'ledger.db'));
+  const db = ledger.db;
   const engine = new ProvenanceEngine({
     db,
     key: randomBytes(32),
     trusted: [],
     windowSeconds: 86400,
   });
-  const state = new PolicyStateStore(db, randomBytes(32));
+  const state = new PolicyStateStore(ledger, randomBytes(32));
   const policy = parsePolicyYaml(readFileSync(TEMPLATE, 'utf8'));
   const readTicket = () =>
     engine.observe({

@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStateDb } from '@sudowall/ledger';
 import { ProvenanceEngine, evmChecksum } from '@sudowall/provenance';
 import { describe, expect, it } from 'vitest';
+import { testLedger } from './helpers.js';
 import {
   amountHints,
   compilePolicy,
@@ -49,10 +49,11 @@ function setup() {
       `blocked-recipients:\n    kind: evm-address\n    values: ['${BLOCKED}']`,
     );
   const dir = mkdtempSync(join(tmpdir(), 'tg-policy-'));
-  const db = openStateDb(join(dir, 'ledger.db'));
+  const ledger = testLedger(join(dir, 'ledger.db'));
+  const db = ledger.db;
   const key = randomBytes(32);
   const engine = new ProvenanceEngine({ db, key, trusted: [], windowSeconds: 86400 });
-  const state = new PolicyStateStore(db, randomBytes(32));
+  const state = new PolicyStateStore(ledger, randomBytes(32));
   const policy = parsePolicyYaml(raw);
   expect(policy.doc.lists['trusted-recipients']?.values).toEqual([TRUSTED]);
   const readEmail = (body: string) =>
@@ -159,6 +160,9 @@ describe('templates/money-moving.yaml', () => {
       'ask-above-limit',
       'ask-over-daily-budget',
       'allow-trusted-within-limit',
+      'ask-untrusted-destination-in-any-tool',
+      'ask-changed-untrusted-url',
+      'ask-secret-in-arguments',
     ]);
     expect(p.sha256).toMatch(/^[0-9a-f]{64}$/);
     expect(compilePolicy(p.doc).sha256).toBe(p.sha256);

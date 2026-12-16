@@ -12,8 +12,8 @@ function usesSchema2(e: Event): boolean {
 }
 
 describe('event schema 2', () => {
-  it('is the version this build writes', () => {
-    expect(EVENT_SCHEMA_VERSION).toBe(2);
+  it('is older than the version this build writes (3, policy.state)', () => {
+    expect(EVENT_SCHEMA_VERSION).toBe(3);
   });
 
   it('accepts every event as version 2, and as version 1 only without the new fields', () => {
@@ -32,13 +32,16 @@ describe('event schema 2', () => {
     expect(sample.some((e) => e.type === 'tool.call' && !usesSchema2(e))).toBe(true);
   });
 
-  it('reads a version 1 event as version 2 without changing its fields', () => {
+  it('reads a version 1 event as the current version without changing its fields', () => {
     fc.assert(
       fc.property(
         event.filter((e) => !usesSchema2(e)),
         (e) => {
           const v1 = { ...e, schemaVersion: 1 };
-          expect(parseEvent(JSON.parse(JSON.stringify(v1)))).toEqual({ ...e, schemaVersion: 2 });
+          expect(parseEvent(JSON.parse(JSON.stringify(v1)))).toEqual({
+            ...e,
+            schemaVersion: EVENT_SCHEMA_VERSION,
+          });
         },
       ),
       { numRuns: 100 },

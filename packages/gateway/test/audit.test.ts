@@ -153,10 +153,14 @@ describe('secret redaction', () => {
 describe('provenance failures', () => {
   it('H4: after content could not be indexed, every call asks until the window passes', async () => {
     const { parsePolicyYaml, PolicyStateStore } = await import('@sudowall/policy');
-    const { openStateDb } = await import('@sudowall/ledger');
+    const { Ledger, loadOrCreateKeys } = await import('@sudowall/ledger');
     const { PolicyPipeline, PROVENANCE_GAP_RULE } = await import('../src/policy-pipeline.js');
     const { randomBytes } = await import('node:crypto');
-    const db = openStateDb(join(tempDir(), 'state.db'));
+    const dir = tempDir();
+    const ledger = Ledger.open({
+      path: join(dir, 'state.db'),
+      keys: loadOrCreateKeys(join(dir, 'keys')),
+    });
     const engine = {
       observe: () => {
         throw new Error('disk full');
@@ -165,7 +169,7 @@ describe('provenance failures', () => {
       index: { describe: () => undefined },
     };
     const policy = parsePolicyYaml('schema: sudowall/policy@1\nname: t\nversion: 1\n');
-    const state = new PolicyStateStore(db, randomBytes(32));
+    const state = new PolicyStateStore(ledger, randomBytes(32));
     const p = new PolicyPipeline(policy, [], {
       provenance: () => engine as never,
       state: () => state,
@@ -190,6 +194,6 @@ describe('provenance failures', () => {
     expect(after.verdict).toBe('ask');
     expect(after.matchedRules.map((r) => r.ruleId)).toContain(PROVENANCE_GAP_RULE);
     expect(p.decideToolCall(ctx(new Date(t0.getTime() + 61_000))).verdict).toBe('allow');
-    db.close();
+    ledger.close();
   });
 });

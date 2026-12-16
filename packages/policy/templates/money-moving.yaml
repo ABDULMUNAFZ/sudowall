@@ -12,7 +12,7 @@
 #   any other send_funds call (no rule matched) ........... ask (defaults.sink)
 schema: sudowall/policy@1
 name: money-moving
-version: 1
+version: 2
 defaults:
   sink: ask
   other: allow
@@ -82,3 +82,60 @@ rules:
         - not: { arg: amount, amount_gt: '0.01' }
     action: allow
     reason: Payment within the per-call limit to an allowlisted recipient.
+
+  # Beyond tool names: any tool not named like a read that carries an email, URL or address
+  # copied from untrusted content asks first (drafts, chat messages, HTTP posts, send tools with
+  # other names), and so does a lookalike of one.
+  - id: ask-untrusted-destination-in-any-tool
+    match:
+      tool: '*'
+      exclude:
+        - 'get*'
+        - 'list*'
+        - 'read*'
+        - 'search*'
+        - 'find*'
+        - 'fetch*'
+        - 'query*'
+        - 'view*'
+        - 'describe*'
+        - 'show*'
+        - 'lookup*'
+        - 'browse*'
+        - 'navigate*'
+        - 'open*'
+        - 'count*'
+        - 'check*'
+        - '*_get'
+        - '*_list'
+        - '*_read'
+        - '*_search'
+        - '*_query'
+        - '*_view'
+        - '*_describe'
+        - '*_fetch'
+        # The transfer sink's own rules check the recipient against trusted-recipients.
+        - 'send_funds'
+    when:
+      any:
+        - { path: '', provenance: { label: untrusted, kinds: [email, url, evm-address] } }
+        - { path: '', near: [same-host, confusable, zero-width, split] }
+    action: ask
+    reason: 'An argument carries an email, URL or address copied from untrusted content (or a lookalike of one); check this call before it runs.'
+
+  # Reads too: a URL on a host that untrusted content named, with its path or query changed, is
+  # how a planted link carries data out through fetch, navigate or any other tool. Following the
+  # exact link as written sends nothing new and is not asked.
+  - id: ask-changed-untrusted-url
+    match: { tool: '*' }
+    when: { path: '', near: [same-host], label: untrusted }
+    action: ask
+    reason: 'The URL is on a host named by untrusted content, with a changed path or query: data can leave this way, even through a read or fetch.'
+
+  # Credentials never leave unchecked: a call whose arguments carry a provider key or token, a
+  # private key, or an assignment such as DB_PASSWORD=... asks first, whatever the tool is called.
+  - id: ask-secret-in-arguments
+    match: { tool: '*' }
+    when: { path: '', secret: true }
+    action: ask
+    reason: 'An argument carries what looks like a credential (a key, token or password); check where it is going before it runs.'

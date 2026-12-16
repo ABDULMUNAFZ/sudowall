@@ -11,7 +11,6 @@ import {
   listDescriber,
   listReferences,
   loadPolicyFile,
-  PolicyStateStore,
   type CallInput,
 } from '@sudowall/policy';
 import { ProvenanceEngine } from '@sudowall/provenance';
@@ -108,7 +107,8 @@ export function simulateCommand(tool: string | undefined, flags: SimulateFlags):
     });
     const ev = evaluatePolicy(policy, call, {
       report,
-      state: new PolicyStateStore(db, randomBytes(32)),
+      // A simulation has no history: nothing was executed before, no budget is spent.
+      state: { hasExecuted: () => false, amountsSince: () => [] },
       describe: (id) => {
         const list = listDescriber(policy)(id);
         if (list !== undefined) return list;
