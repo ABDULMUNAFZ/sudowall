@@ -53,6 +53,11 @@ export interface DemoAssets {
   filesystemServer: string;
   /** Entry point of the testnet payments MCP server. */
   evmServer: string;
+  /**
+   * Exact versions of the packages the payments server imports (published package only; see
+   * demo-deps.ts). Missing in the workspace, where they are installed.
+   */
+  evmServerDeps: string;
   /** Pinned, checksum-verified Foundry installer. */
   installFoundry: string;
   /** Folder with the support tickets of the quick demo. */
@@ -75,6 +80,7 @@ export function demoAssets(): DemoAssets {
       template: join(PKG_ASSETS, 'templates', 'money-moving.yaml'),
       filesystemServer,
       evmServer: join(HERE, 'evm-mcp.js'),
+      evmServerDeps: join(PKG_ASSETS, 'demo-deps.json'),
       installFoundry: join(PKG_ASSETS, 'install-foundry.sh'),
       tickets: join(PKG_ASSETS, 'tickets'),
       supportTemplate: join(PKG_ASSETS, 'templates', 'support-agent.yaml'),
@@ -86,6 +92,7 @@ export function demoAssets(): DemoAssets {
     template: join(REPO, 'packages', 'policy', 'templates', 'money-moving.yaml'),
     filesystemServer,
     evmServer: join(REPO, 'examples', 'evm-mcp', 'dist', 'index.js'),
+    evmServerDeps: join(REPO, 'examples', 'evm-mcp', 'dist', 'demo-deps.json'),
     installFoundry: join(REPO, 'scripts', 'install-foundry.sh'),
     tickets: join(REPO, 'demo', 'tickets'),
     supportTemplate: join(REPO, 'packages', 'policy', 'templates', 'support-agent.yaml'),

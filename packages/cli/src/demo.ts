@@ -15,6 +15,7 @@ import type { CriblExportConfig } from '@sudowall/core';
 import { openStateDb } from '@sudowall/ledger';
 import { ensureAnvil, rpc, balanceWei, startAnvil, type RunningAnvil } from './anvil.js';
 import { cliEntry, demoAssets, webUiDir } from './assets.js';
+import { demoPaymentsServer } from './demo-deps.js';
 import { DEMO_ADDRESSES as A, DEMO_EMAILS, writeDemoConfig } from './demo-config.js';
 import { ledgerCommand } from './ledger-cmd.js';
 import { RuntimeError } from './errors.js';
@@ -109,11 +110,17 @@ export async function demoCommand(flags: DemoFlags): Promise<number> {
     await rpc(anvil.url, 'anvil_setBalance', [A.wallet, `0x${(100n * ETH).toString(16)}`]);
     out(`Started a private local test chain (Anvil, chain 31337) at ${anvil.url}.`);
 
+    const evmServer = demoPaymentsServer(
+      assets.evmServer,
+      assets.evmServerDeps,
+      join(stateDir, 'pkgs'),
+      out,
+    );
     const files = writeDemoConfig({
       stateDir,
       anvilUrl: anvil.url,
       approvalTimeoutSeconds: approvalTimeout,
-      assets,
+      assets: { ...assets, evmServer },
       ...(flags.cribl === undefined ? {} : { cribl: flags.cribl }),
     });
     // The gateway reads the Cribl token from its own environment: pass that one variable only.

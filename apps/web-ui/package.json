@@ -17,7 +17,7 @@
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/server-everything": "2.1.0",
-    "@modelcontextprotocol/server-filesystem": "2.1.0",
+    "@modelcontextprotocol/server-filesystem": "2.4.3",
     "@playwright/test": "1.64.1",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",

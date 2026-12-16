@@ -36,7 +36,7 @@ Each session gets `session.started` and `policy.loaded` once (ids derived from t
 
 ## Cost
 
-Measured on Windows 11 (Node 24.22, repository build): about 0.45 to 0.7 s per hook call, of which about 0.16 s is starting Node and most of the rest is loading modules from disk. Through npx it is about 3.4 s, so `protect` installs hooks that start the installed copy directly and tells you to install SudoWall once if it was itself started through npx. Read-only local tools are not checked before they run, to keep the cost off the most frequent calls.
+Measured on Windows 11 with Node 24.22: about 0.57 s per hook call from the published package (installed with npm), and 0.45 to 0.7 s from the repository build. Starting Node alone takes about 0.16 s; most of the rest is loading modules from disk. Through npx it is about 3.4 s, so `protect` installs hooks that start the installed copy directly, and tells you to install SudoWall once if `protect` itself was started through npx. Read-only local tools are not checked before they run, which keeps the cost off the most frequent calls.
 
 ## Limits
 
