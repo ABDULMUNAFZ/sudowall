@@ -67,3 +67,11 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 - Weekly summary report.
 - Opt-in, documented, redacted crash reports.
 - Shared threat-intelligence feed (only after a privacy and abuse design).
+
+## From the December 2026 review (0.9.1)
+
+- Hook latency: a resident local hook server (one process per agent session, answering over a local socket) or a bundled single-file hook entry, to bring a checked tool call from about 0.5 s to well under 0.1 s.
+- Run the Claude Code and Cursor hooks inside the real clients on macOS, Linux and Windows and record the results in `docs/compatibility.md`; check whether Cursor's `permission: "allow"` overrides its own command approval settings.
+- Hooks for other agents' built-in tools when they offer them (VS Code, Windsurf, Gemini CLI).
+- A policy editor in the local app (policies are YAML only today).
+- Find design partners: three teams running support or DevOps agents in production, to test the packs against real tools.

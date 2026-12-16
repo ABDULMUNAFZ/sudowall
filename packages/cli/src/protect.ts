@@ -557,7 +557,7 @@ const STALE_LOCK_MS = 30_000;
  * Holds `<file>.sudowall-lock` (created exclusively) while `fn` runs, so two SudoWall runs never
  * check and replace the same file at once.
  */
-function withFileLock<T>(file: string, fn: () => T): T {
+export function withFileLock<T>(file: string, fn: () => T): T {
   const lock = `${file}.sudowall-lock`;
   let fd: number;
   try {

@@ -132,6 +132,19 @@ rules:
         - '*_view'
         - '*_describe'
         - '*_fetch'
+        # Built-in tools of coding agents (`sudowall hook`): reads, links followed as written,
+        # and edits to local files. A changed URL is still asked by ask-changed-untrusted-url.
+        - 'WebFetch'
+        - 'WebSearch'
+        - 'Read'
+        - 'Grep'
+        - 'Glob'
+        - 'LS'
+        - 'TodoWrite'
+        - 'Write'
+        - 'Edit'
+        - 'MultiEdit'
+        - 'NotebookEdit'
         # The email sink's own rules check every recipient against internal-recipients.
         - '*send*mail*'
         - '*mail*send*'

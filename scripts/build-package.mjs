@@ -67,12 +67,15 @@ const ownCodeOnly = {
   },
 };
 
-// The bin entry checks the Node.js version and only then loads dist/main.js, so main.js stays a
-// separate file instead of being bundled into it.
+// The bin entry checks the Node.js version and only then loads dist/main.js (or dist/hook-cmd.js
+// for `sudowall hook`), so those stay separate files instead of being bundled into it.
 const mainStaysSeparate = {
   name: 'main-stays-separate',
   setup(b) {
-    b.onResolve({ filter: /^\.\/main\.js$/ }, () => ({ path: './main.js', external: true }));
+    b.onResolve({ filter: /^\.\/(main|hook-cmd)\.js$/ }, (args) => ({
+      path: args.path,
+      external: true,
+    }));
   },
 };
 
@@ -103,6 +106,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 await bundle('packages/cli/dist/main.js', 'dist/main.js');
+await bundle('packages/cli/dist/hook-cmd.js', 'dist/hook-cmd.js');
 await bundle('packages/cli/dist/bin.js', 'dist/bin.js', [mainStaysSeparate]);
 await bundle('examples/evm-mcp/dist/index.js', 'dist/evm-mcp.js');
 await bundle('examples/business-mcp/dist/index.js', 'dist/business-mcp.js');

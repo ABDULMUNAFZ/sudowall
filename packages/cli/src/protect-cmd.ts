@@ -12,6 +12,7 @@ import {
 import { activityAt, describeActivity } from './activity.js';
 import { RuntimeError, UsageError } from './errors.js';
 import { writeStarterConfig } from './init-cmd.js';
+import { applyHookFile, hookRunner, planHooks, type HookFile } from './hooks-install.js';
 import { effectiveMode, readMode, type Mode } from './mode.js';
 import {
   CLIENTS,
@@ -29,6 +30,8 @@ export interface ProtectFlags {
   apply: boolean;
   /** Skip downloading the pinned package before writing (it must already be in the npx cache). */
   offline?: boolean;
+  /** Leave the built-in tool hooks of Claude Code and Cursor alone. */
+  noHooks?: boolean;
 }
 
 /**
@@ -126,6 +129,12 @@ export function protectCommand(
     ...(flags.project === undefined ? {} : { project: flags.project }),
   });
 
+  const hookOptions = { version: GATEWAY_VERSION, config, script: process.argv[1] };
+  const hookPlans: HookFile[] =
+    flags.noHooks === true
+      ? []
+      : planHooks(planMode, hookOptions).filter((h) => clients.includes(h.client));
+
   const counts: Partial<Record<Action, number>> = {};
   const gates: Record<Mode | 'unknown', number> = { enforce: 0, observe: 0, unknown: 0 };
   const statusLabel = (s: (typeof plans)[number]['servers'][number]): string => {
@@ -149,6 +158,32 @@ export function protectCommand(
     }
     out();
   }
+  const viaNpx = hookPlans.some(
+    (h) => h.next !== undefined && hookRunner(h.client, hookOptions).viaNpx,
+  );
+  if (hookPlans.length > 0) {
+    out('Built-in tools (Bash, web fetch, file writes; hooks):');
+    for (const h of hookPlans) {
+      const label =
+        mode === 'status'
+          ? h.state === 'installed'
+            ? 'checked'
+            : h.state === 'outdated'
+              ? 'checked (hook out of date: run protect)'
+              : 'NOT CHECKED'
+          : h.next === undefined
+            ? h.state === 'installed'
+              ? 'hook installed'
+              : 'no hook'
+            : mode === 'unprotect'
+              ? 'will remove hook'
+              : h.state === 'outdated'
+                ? 'will update hook'
+                : 'will add hook';
+      out(`  ${NAMES[h.client].padEnd(22)} ${label.padEnd(15)} ${tilde(h.file)}`);
+    }
+    out();
+  }
   const found = new Set(plans.map((p) => p.client));
   const none = clients.filter((c) => !found.has(c));
   for (const s of skipped) {
@@ -158,8 +193,8 @@ export function protectCommand(
   }
   const unread = new Set(skipped.map((s) => s.client));
   const absent = none.filter((c) => !unread.has(c));
-  if (absent.length > 0) out(`No config found for: ${absent.map((c) => NAMES[c]).join(', ')}.`);
-  if (plans.length === 0) {
+  if (absent.length > 0) out(`No MCP config found for: ${absent.map((c) => NAMES[c]).join(', ')}.`);
+  if (plans.length === 0 && hookPlans.every((h) => h.next === undefined)) {
     out(`Looked in: ${missing.map((m) => tilde(m.file)).join(', ')}`);
     return 0;
   }
@@ -201,6 +236,7 @@ export function protectCommand(
   }
 
   const changing = plans.filter((p) => p.next !== undefined);
+  const hookChanges = hookPlans.filter((h) => h.next !== undefined);
   if (mode === 'protect') {
     out(
       `${String(n('wrap'))} to protect, ${String(n('already'))} already protected, ${String(n('invalid'))} skipped.`,
@@ -208,7 +244,21 @@ export function protectCommand(
   } else {
     out(`${String(n('unwrap'))} to unprotect, ${String(n('not-wrapped'))} not protected.`);
   }
-  if (changing.length === 0) {
+  if (hookChanges.length > 0) {
+    out(
+      mode === 'protect'
+        ? `${String(hookChanges.length)} agent(s) will get hooks, so their own tools (Bash, web fetch, file writes) are checked too.`
+        : `${String(hookChanges.length)} agent hook file(s) will be cleaned of SudoWall's hooks.`,
+    );
+  }
+  if (mode === 'protect' && viaNpx) {
+    out(
+      'NOTE: this copy of SudoWall runs through npx, so each hook would add several seconds to every tool call. ' +
+        `Install it once (npm install -g sudowall@${GATEWAY_VERSION}) and run \`sudowall protect --apply\` from that copy, ` +
+        'so hooks start it directly.',
+    );
+  }
+  if (changing.length === 0 && hookChanges.length === 0) {
     out('Nothing to change.');
     return 0;
   }
@@ -231,9 +281,18 @@ export function protectCommand(
     const backup = applyPlan(plan);
     out(`Updated ${tilde(plan.file)} (backup: ${tilde(backup ?? '')})`);
   }
+  for (const h of hookChanges) {
+    const backup = applyHookFile(h);
+    out(
+      backup === undefined
+        ? `Created ${tilde(h.file)}`
+        : `Updated ${tilde(h.file)} (backup: ${tilde(backup)})`,
+    );
+  }
   out();
+  const restart = [...new Set([...changing, ...hookChanges].map((p) => NAMES[p.client]))];
   out(
-    `Restart ${[...new Set(changing.map((p) => NAMES[p.client]))].join(', ')} so ${changing.length === 1 ? 'it reloads its' : 'they reload their'} MCP servers.`,
+    `Restart ${restart.join(', ')} so ${restart.length === 1 ? 'it reloads its' : 'they reload their'} MCP servers and hooks.`,
   );
   if (mode === 'protect') {
     out('Then watch decisions and answer approvals:');

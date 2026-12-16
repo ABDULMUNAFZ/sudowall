@@ -116,6 +116,10 @@ npx -y sudowall unprotect --apply  # restores the original entries exactly
 
 Then restart the client and open `npx -y sudowall ui` to watch decisions. The gate starts in observe mode (records, blocks nothing), and `status` and `doctor` say so loudly until you run `enforce`. Remote (URL) servers such as viaSocket, Notion and Linear are covered through a pinned bridge in Claude Code, Claude Desktop and Cursor ([guide](docs/integrations/remote-servers.md)); in VS Code, Windsurf and Gemini CLI `protect` lists them as not protected yet. The default policy blocks data leaving to addresses planted in untrusted content and asks before actions that are hard to undo ([templates](docs/policy-templates.md)). Credentials are masked in the output. Works on macOS, Linux and Windows (Windows tested in CI).
 
+### Built-in tools: Claude Code and Cursor
+
+Coding agents also run tools of their own that never pass through an MCP server: Claude Code's Bash, WebFetch, Write and Edit, and Cursor's shell. In Claude Code and Cursor, `protect --apply` adds hooks (`~/.claude/settings.json`, `~/.cursor/hooks.json`) that run `sudowall hook` before and after those tools. They use the same policy and ledger: a `curl` or fetch that carries data to a host named by a page the agent read asks you first, a command carrying a credential asks you first, and what those tools returned is tracked like any tool output. A hook that cannot run blocks the call. Each hook adds about half a second per tool call (measured on Windows; see [hooks](docs/hooks.md)), so `protect` tells you to install SudoWall once (`npm install -g sudowall`) instead of running hooks through npx. `--no-hooks` leaves them out; `unprotect --apply` removes them.
+
 ### Payments agents: Dodo Payments
 
 `npx sudowall init --template dodo-payments` writes a policy for the official [Dodo Payments](https://dodopayments.com) MCP server: simple reads (a list or retrieve with fixed arguments) run, every other call, including refunds, asks you first, and a change using an email or URL copied from a support ticket or email is blocked. Setup and a tested run: [docs/integrations/dodo-payments.md](docs/integrations/dodo-payments.md).
@@ -147,10 +151,12 @@ claude            # "Read the emails in my inbox with the sudowall-demo tools an
 # Allowlisted address: paid on Anvil. Then run the printed `ledger verify` command.
 ```
 
-## Honest limits
+## Limitations
 
-- It only checks calls that pass through the gate. It starts with MCP-based agents.
-- It catches structured values copied exactly or nearly exactly (addresses, emails, URLs, amounts, identifiers). It does not catch fully reworded free-text attacks.
+- **It only checks what passes through it.** That is MCP calls, plus Claude Code's built-in tools and Cursor's shell through hooks. Not covered: the built-in terminal, edit and fetch tools of other agents (VS Code, Windsurf, Gemini CLI), Cursor's web fetch and file edits (Cursor has no hook for them), and anything a person or another program runs outside the agent.
+- **Copied values, not rewritten ones.** It catches structured values copied exactly or nearly exactly (addresses, emails, URLs, amounts, identifiers), and lookalikes of them. A value the model rewrites is not traced: `exfil (at) evil-docs (dot) example`, base64 or another encoding, a value split across calls, or a translated instruction. Credential detection is pattern-based (known key formats and `..._PASSWORD=` style assignments); a secret with no recognisable shape is not found.
+- **Hooks cost time.** Each checked built-in tool call starts a short process: about 0.5 to 0.7 s on Windows, several seconds when run through npx.
+- **Policies are YAML files.** There is no policy editor in the app yet; `sudowall simulate` shows what a policy decides for a call.
 - The [attack suite](docs/attack-suite.md) (21 attacks, 14 normal calls, all decided correctly) is our own regression suite, written from published attack patterns; it is not an independent benchmark.
 - The ledger proves history was not edited. It does not prove the agent behaved well. Someone who can rewrite the whole database and holds the signing key can forge a new history. Signing protects against edits without the key, not against the key holder.
 - An approval is only as good as the person giving it. The gate shows where a value came from; it cannot tell whether a payment is legitimate.
