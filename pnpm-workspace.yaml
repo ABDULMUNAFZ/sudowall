@@ -20,3 +20,5 @@ overrides:
   'cross-spawn@>=7.0.0 <7.1.1': 7.1.2
   'hono@<4.13.16': 4.13.24
   '@hono/node-server@>=2.0.0 <2.1.6': 2.1.11
+  # GHSA-rfgr-cjwv-66j6 (ReDoS in range parsing), through typescript-eslint (development).
+  'semver@>=7.0.0 <7.8.6': 7.8.6
