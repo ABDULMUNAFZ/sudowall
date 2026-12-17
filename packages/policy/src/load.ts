@@ -64,6 +64,9 @@ function semanticErrors(doc: PolicyDoc): string[] {
       if (a.kind !== 'amount' && a.unit !== undefined) {
         errs.push(`sinks.${s.id}.args.${name}: only amount arguments take a unit`);
       }
+      if (a.kind === 'amount' && a.also !== undefined) {
+        errs.push(`sinks.${s.id}.args.${name}: an amount has one place; "also" is for recipients`);
+      }
     }
   }
   for (const [id, l] of Object.entries(doc.lists)) {

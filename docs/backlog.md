@@ -45,7 +45,7 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 - Policy simulation UI ("what would this change have blocked?").
 
 - Replying to the sender of an email (2026-12-15, found while testing the packs). The `everyday` template blocks `send_email` to an address copied from untrusted content (`block-send-to-untrusted`), so "reply to the customer who wrote this email" is blocked too: the address came from the email. `support-agent` asks instead. Options: ask instead of block in `everyday` when the recipient is the content's own sender (needs the provenance index to know a `From` header), or document `simulate` plus an allowlist for teams that reply often. Decide with real usage data; the attack suite's `everyday-exfil-email` case pins today's behaviour.
-- `policy_spend` grows by one row per executed amount and is never pruned. Prune rows older than the longest `total_gt` window of the loaded policy at startup.
+- Budget `policy.state` events stay in the ledger for good (it is append-only), so the spend index grows with every executed amount. Lookups stay indexed; if it ever matters, summarise old windows in a signed roll-up event.
 
 ## Approvals and UI
 
@@ -67,3 +67,15 @@ Out-of-scope ideas and post-deadline work. Nothing here is built or promised.
 - Weekly summary report.
 - Opt-in, documented, redacted crash reports.
 - Shared threat-intelligence feed (only after a privacy and abuse design).
+
+## From the December 2026 review (0.9.1)
+
+- Hook latency: a resident local hook server (one process per agent session, answering over a local socket) or a bundled single-file hook entry, to bring a checked tool call from about 0.5 s to well under 0.1 s.
+- Run the Claude Code and Cursor hooks inside the real clients on macOS, Linux and Windows and record the results in `docs/compatibility.md`; check whether Cursor's `permission: "allow"` overrides its own command approval settings.
+- Hooks for other agents' built-in tools when they offer them (VS Code, Windsurf, Gemini CLI).
+- A policy editor in the local app (policies are YAML only today).
+- Find design partners: three teams running support or DevOps agents in production, to test the packs against real tools.
+- Re-record the "See it real" page with the current version (a real Claude Code session and model), replacing the 0.1.0 screenshots.
+- Approval notifications: a click on the desktop notification opening the approval in the UI; ntfy action buttons that approve or deny from a phone need a way to reach the local UI safely (not planned without a design).
+- VS Code: rewrite JSONC `mcp.json` files without losing comments (they are skipped today); Windsurf and Gemini CLI user files likewise.
+- The full payments demo downloads viem on every run; cache it, verified by its npm integrity hash, if people run the demo often.

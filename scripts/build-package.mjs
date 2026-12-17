@@ -52,7 +52,9 @@ const packageName = (spec) =>
 // bundler cannot see them: the demo's reference filesystem MCP server, and @babel/parser, which
 // @sudowall/policy loads only when a policy uses `sdk_read_only` (ADR 0025).
 const externals = new Set(['@modelcontextprotocol/server-filesystem', '@babel/parser']);
-const ownCodeOnly = {
+/** Third-party packages each bundle imports. */
+const importsOf = new Map();
+const ownCodeOnly = (outfile) => ({
   name: 'own-code-only',
   setup(b) {
     b.onResolve({ filter: /^[^./]/ }, (args) => {
@@ -61,18 +63,22 @@ const ownCodeOnly = {
       if (args.path.startsWith('node:')) return { path: args.path, external: true };
       const name = packageName(args.path);
       if (name.startsWith('@sudowall/') || name === 'sudowall') return undefined;
-      externals.add(name);
+      if (!importsOf.has(outfile)) importsOf.set(outfile, new Set());
+      importsOf.get(outfile).add(name);
       return { path: args.path, external: true };
     });
   },
-};
+});
 
-// The bin entry checks the Node.js version and only then loads dist/main.js, so main.js stays a
-// separate file instead of being bundled into it.
+// The bin entry checks the Node.js version and only then loads dist/main.js (or dist/hook-cmd.js
+// for `sudowall hook`), so those stay separate files instead of being bundled into it.
 const mainStaysSeparate = {
   name: 'main-stays-separate',
   setup(b) {
-    b.onResolve({ filter: /^\.\/main\.js$/ }, () => ({ path: './main.js', external: true }));
+    b.onResolve({ filter: /^\.\/(main|hook-cmd)\.js$/ }, (args) => ({
+      path: args.path,
+      external: true,
+    }));
   },
 };
 
@@ -88,7 +94,7 @@ async function bundle(entry, outfile, extraPlugins = []) {
     legalComments: 'none',
     metafile: true,
     logLevel: 'warning',
-    plugins: [...extraPlugins, ownCodeOnly],
+    plugins: [...extraPlugins, ownCodeOnly(outfile)],
   });
   // Belt and braces: nothing from node_modules may end up inside the bundle.
   const vendored = Object.keys(result.metafile.inputs).filter((p) => p.includes('node_modules/'));
@@ -103,6 +109,7 @@ rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 await bundle('packages/cli/dist/main.js', 'dist/main.js');
+await bundle('packages/cli/dist/hook-cmd.js', 'dist/hook-cmd.js');
 await bundle('packages/cli/dist/bin.js', 'dist/bin.js', [mainStaysSeparate]);
 await bundle('examples/evm-mcp/dist/index.js', 'dist/evm-mcp.js');
 await bundle('examples/business-mcp/dist/index.js', 'dist/business-mcp.js');
@@ -124,11 +131,27 @@ cpSync(join(ROOT, 'LICENSE'), join(OUT, 'LICENSE'));
 cpSync(join(ROOT, 'packages', 'cli', 'README.md'), join(OUT, 'README.md'));
 
 const versions = declaredVersions();
+const pin = (name) => {
+  const v = versions.get(name);
+  if (v === undefined) throw new Error(`no pinned version declared for ${name}`);
+  return v;
+};
+// The full payments demo's server (dist/evm-mcp.js) is the only user of viem (about 70 MB with its
+// dependencies). It is not a dependency of the package: the demo installs the exact versions in
+// assets/demo-deps.json on first use (packages/cli/src/demo-deps.ts).
+const DEMO_SERVER = 'dist/evm-mcp.js';
+for (const [outfile, names] of importsOf) {
+  if (outfile !== DEMO_SERVER) for (const n of names) externals.add(n);
+}
+const demoDeps = Object.fromEntries(
+  [...(importsOf.get(DEMO_SERVER) ?? [])].sort().map((n) => [n, pin(n)]),
+);
+if (demoDeps['viem'] === undefined)
+  throw new Error(`${DEMO_SERVER} no longer imports viem; check demo-deps`);
+writeFileSync(join(OUT, 'assets', 'demo-deps.json'), `${JSON.stringify(demoDeps, null, 2)}\n`);
 const dependencies = Object.fromEntries(
   [...externals].sort().map((name) => {
-    const v = versions.get(name);
-    if (v === undefined) throw new Error(`no pinned version declared for ${name}`);
-    return [name, v];
+    return [name, pin(name)];
   }),
 );
 const cli = readJson('packages/cli/package.json');

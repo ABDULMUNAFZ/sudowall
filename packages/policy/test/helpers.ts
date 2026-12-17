@@ -5,7 +5,14 @@ import type {
   ProvenanceReport,
   TrustLabel,
 } from '@sudowall/core';
+import { dirname, join } from 'node:path';
+import { Ledger, loadOrCreateKeys } from '@sudowall/ledger';
 import { compilePolicy, type CompiledPolicy, type PolicyStateView } from '../src/index.js';
+
+/** A ledger at `path` (keys next to it): policy state lives in the ledger. */
+export function testLedger(path: string): Ledger {
+  return Ledger.open({ path, keys: loadOrCreateKeys(join(dirname(path), 'keys')) });
+}
 
 export const SRC = '0e7b5b2a-3f7e-4c1a-9b8e-2d5c6a7f8e91';
 

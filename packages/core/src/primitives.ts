@@ -4,7 +4,7 @@ import { z } from 'zod';
  * Version of the ledger event schema this build writes. 2 (0.8.0) added `valueRef` and the
  * `same-host` near kind to provenance matches. Version 1 events stay valid as they were.
  */
-export const EVENT_SCHEMA_VERSION = 2;
+export const EVENT_SCHEMA_VERSION = 3;
 
 /** Version of the gateway config document this build writes. */
 export const CONFIG_SCHEMA_VERSION = 1;

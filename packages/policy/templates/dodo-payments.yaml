@@ -19,7 +19,7 @@
 # --template dodo-payments` sets it to `block`; with `allow`, SudoWall warns when it starts.
 schema: sudowall/policy@1
 name: dodo-payments
-version: 3
+version: 4
 
 defaults:
   sink: ask
@@ -108,3 +108,20 @@ rules:
           - not: { path: /code, provenance: { label: untrusted } }
     action: ask
     reason: 'This code runs against your Dodo Payments account and can move money or change customers or settings. Check it before it runs.'
+
+  # Reads too: a URL on a host that untrusted content named, with its path or query changed, is
+  # how a planted link carries data out through fetch, navigate or any other tool. Following the
+  # exact link as written sends nothing new and is not asked.
+  - id: ask-changed-untrusted-url
+    match: { tool: '*' }
+    when: { path: '', near: [same-host], label: untrusted }
+    action: ask
+    reason: 'The URL is on a host named by untrusted content, with a changed path or query: data can leave this way, even through a read or fetch.'
+
+  # Credentials never leave unchecked: a call whose arguments carry a provider key or token, a
+  # private key, or an assignment such as DB_PASSWORD=... asks first, whatever the tool is called.
+  - id: ask-secret-in-arguments
+    match: { tool: '*' }
+    when: { path: '', secret: true }
+    action: ask
+    reason: 'An argument carries what looks like a credential (a key, token or password); check where it is going before it runs.'

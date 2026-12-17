@@ -20,8 +20,13 @@ function fake() {
 describe('VS Code, Windsurf and Gemini CLI', () => {
   it('finds each client in its documented location', () => {
     const files = (c: 'vscode' | 'windsurf' | 'gemini-cli') =>
-      configFiles(c, { home: '/h', project: '/p', platform: 'linux' }).map((f) => f.file);
-    expect(files('vscode')).toEqual([join(resolve('/p'), '.vscode', 'mcp.json')]);
+      configFiles(c, { home: '/h', project: '/p', platform: 'linux', env: {} }).map((f) => f.file);
+    // User profile (VS Code's settings docs: ~/.config/Code/User), Copilot user file, workspace.
+    expect(files('vscode')).toEqual([
+      join('/h', '.config', 'Code', 'User', 'mcp.json'),
+      join('/h', '.copilot', 'mcp-config.json'),
+      join(resolve('/p'), '.vscode', 'mcp.json'),
+    ]);
     expect(files('windsurf')).toEqual([join('/h', '.codeium', 'windsurf', 'mcp_config.json')]);
     expect(files('gemini-cli')).toEqual([
       join('/h', '.gemini', 'settings.json'),

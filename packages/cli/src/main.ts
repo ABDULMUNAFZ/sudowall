@@ -8,6 +8,7 @@ import { setupCommand } from './setup-cmd.js';
 import { simulateCommand } from './simulate-cmd.js';
 import { graphCommand, incidentCommand } from './incident-cmd.js';
 import { initCommand } from './init-cmd.js';
+import { hookCommand } from './hook-cmd.js';
 import { protectCommand } from './protect-cmd.js';
 import { doctorCommand } from './doctor-cmd.js';
 import { modeCommand } from './mode.js';
@@ -57,12 +58,14 @@ Usage:
   sudowall init [--template <name>] [--dir <dir>] [--force]
       Write a starter config (observe mode) and a policy template to your config directory.
   sudowall protect [--client <name>] [--project <dir>] [--config <file>] [--apply] [--offline]
+                   [--no-hooks]
       Put the gate in front of the MCP servers configured in Claude Code, Claude Desktop,
       Cursor, VS Code, Windsurf and Gemini CLI. Without --apply it only shows what it would
       change; with --apply it backs each file up first. Clients: claude-code, claude-desktop, cursor, vscode, windsurf,
-      gemini-cli, all (default).
+      gemini-cli, all (default). In Claude Code and Cursor it also adds hooks, so their own
+      tools (Bash, web fetch, file writes; Cursor's shell) are checked; --no-hooks skips them.
   sudowall unprotect [--client <name>] [--project <dir>] [--apply]
-      Restore the original server entries.
+      Restore the original server entries and remove SudoWall's hooks.
   sudowall status [--client <name>] [--project <dir>] [--config <file>]
       Show which MCP servers run through the gate and what each gate does: protected
       (enforce), watching only (observe: records, blocks nothing) or not protected.
@@ -80,6 +83,9 @@ Usage:
   sudowall wrap [--config <file>] [--mode observe|enforce] -- <command> [args...]
       Run one stdio MCP server behind the gate. Put this in your MCP client's config in place
       of the server command. Speaks MCP on stdin/stdout; logs go to stderr.
+  sudowall hook claude-code|cursor [--config <file>]
+      Check one built-in tool call of a coding agent (Bash, WebFetch, Write...; Cursor's shell).
+      Run by the agent's hooks, which \`sudowall protect\` installs; reads the call on stdin.
   sudowall serve --config <file>
       Run the gateway as configured (one or more upstreams; stdio or HTTP on 127.0.0.1).
   sudowall ledger verify [--db <file>] [--key-dir <dir> | --public-key <base64url>]
@@ -275,6 +281,7 @@ export async function main(argv: string[]): Promise<number> {
       project: { type: 'string' },
       apply: { type: 'boolean' },
       offline: { type: 'boolean' },
+      'no-hooks': { type: 'boolean' },
       tigergraph: { type: 'boolean' },
       // Written by `protect` for remote servers so `unprotect` can restore them; wrap ignores it.
       'remote-entry': { type: 'string' },
@@ -324,6 +331,13 @@ export async function main(argv: string[]): Promise<number> {
     throw new UsageError(`--mode must be observe or enforce, not "${values.mode}"`);
   }
   const log = createLogger({ level, base: { component: 'sudowall' } });
+  if (command === 'hook') {
+    if (positionals.length > 2) throw new UsageError('hook takes one client name');
+    return hookCommand(
+      positionals[1],
+      values.config === undefined ? {} : { config: values.config },
+    );
+  }
   if (command === 'ledger') {
     return ledgerCommand(positionals.slice(1), {
       db: values.db,
@@ -343,6 +357,7 @@ export async function main(argv: string[]): Promise<number> {
       config: values.config,
       apply: values.apply === true,
       offline: values.offline === true,
+      noHooks: values['no-hooks'] === true,
     });
   }
 

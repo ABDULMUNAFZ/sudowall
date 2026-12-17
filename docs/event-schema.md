@@ -1,4 +1,4 @@
-# Event schema (schemaVersion 2)
+# Event schema (schemaVersion 3)
 
 The source of truth is `packages/core/src/events.ts` (zod). This document describes it. Every event is a strict JSON object: unknown fields are rejected. Events are stored in the ledger after redaction (see `ledger-spec.md` §8).
 
@@ -16,13 +16,13 @@ The source of truth is `packages/core/src/events.ts` (zod). This document descri
 
 ## Envelope (every event)
 
-| Field           | Type       | Notes                                                                                                                         |
-| --------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `schemaVersion` | `1` or `2` | This build writes `2`. Older versions are migrated on read. Newer versions are rejected with `NEWER_VERSION` (see Versioning) |
-| `id`            | Id         | Unique per event                                                                                                              |
-| `ts`            | Timestamp  | Gateway wall clock. Informational only; ledger `seq` orders events                                                            |
-| `sessionId`     | Id         | One client connection (or one logical session for stateless 2026-07-28 clients; see architecture)                             |
-| `type`          | string     | Discriminator, one of the six types below                                                                                     |
+| Field           | Type            | Notes                                                                                                                         |
+| --------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `schemaVersion` | `1`, `2` or `3` | This build writes `3`. Older versions are migrated on read. Newer versions are rejected with `NEWER_VERSION` (see Versioning) |
+| `id`            | Id              | Unique per event                                                                                                              |
+| `ts`            | Timestamp       | Gateway wall clock. Informational only; ledger `seq` orders events                                                            |
+| `sessionId`     | Id              | One client connection (or one logical session for stateless 2026-07-28 clients; see architecture)                             |
+| `type`          | string          | Discriminator, one of the six types below                                                                                     |
 
 ## `session.started`
 
@@ -134,6 +134,16 @@ ArgumentMatch:
 | `policyName`    | string      |                                            |
 | `policyVersion` | integer ≥ 1 | The `version` field inside the policy file |
 
+## `policy.state`
+
+Policy state, kept in the ledger so it is hash-chained and signed like every other event (0.9.1). The gateway reads `first_seen` and `total_gt` from these events through indexes on the ledger table; nothing outside the chain decides them.
+
+| Field         | Type       | Notes                                                                                                                                                                                                                                                                                |
+| ------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `policyName`  | string     | The policy the state belongs to (`*` for the import marker)                                                                                                                                                                                                                          |
+| `callEventId` | Id or null | The executed `tool.call`; null for state imported from 0.9.0 tables and for the marker                                                                                                                                                                                               |
+| `entry`       | object     | `{kind: "first-seen", sinkId, arg, valueHash}` (HMAC-SHA256 of the normalised value, never the value), `{kind: "spend", sinkId, arg, amount}` (decimal string), or `{kind: "import-done", firstSeen, spend}`, written once per ledger after rows from the 0.9.0 tables were moved in |
+
 ## Versioning
 
 Stored documents carry `schemaVersion`. Readers call `parseEvent` / `parseConfig`. These apply registered migrations (`vN → vN+1`, pure functions) up to the current version, then validate. A document from a newer version is rejected with `NEWER_VERSION` rather than misread; it is never reported as invalid or tampered with.
@@ -141,6 +151,7 @@ Stored documents carry `schemaVersion`. Readers call `parseEvent` / `parseConfig
 | Event schema | Written by     | Change                                                                                                                                                                 |
 | ------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `1`          | 0.1.0 to 0.7.x | First version                                                                                                                                                          |
-| `2`          | 0.8.0 and on   | Provenance matches may carry `valueRef` and `nearKind: same-host`. A version 1 event that uses either is invalid; a valid version 1 event reads as version 2 unchanged |
+| `2`          | 0.8.0 to 0.9.0 | Provenance matches may carry `valueRef` and `nearKind: same-host`. A version 1 event that uses either is invalid; a valid version 1 event reads as version 2 unchanged |
+| `3`          | 0.9.1 and on   | Adds the `policy.state` event type (only valid at version 3); a version 2 event reads as version 3 unchanged                                                           |
 
 Events in a ledger are never rewritten: a ledger written by 0.7.x and continued by 0.8.0 holds version 1 entries followed by version 2 entries, and both verify. The config document stays at `schemaVersion: 1`.

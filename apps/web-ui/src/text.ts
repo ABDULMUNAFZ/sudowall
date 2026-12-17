@@ -89,3 +89,14 @@ export function incidentFailureText(l: {
   if (l.ok || l.newerVersion === true) return undefined;
   return `Verification failed: ${l.message}. Do not rely on this report until the ledger verifies.`;
 }
+
+/**
+ * Servers whose gate last checked a call in a mode other than the saved one: started before the
+ * setting changed, they keep their old mode until the AI app restarts them.
+ */
+export function staleGates(
+  saved: 'observe' | 'enforce',
+  live: readonly { server: string; mode: 'observe' | 'enforce' }[],
+): string[] {
+  return live.filter((l) => l.mode !== saved).map((l) => l.server);
+}

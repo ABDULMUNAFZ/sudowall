@@ -8,12 +8,16 @@
 # through; an address copied from a ticket, email or web page the agent read waits for a person,
 # as does the first email to any new address.
 #
-# Tool names are matched with globs, so this works with most helpdesk and payments MCP servers
-# whose tools are named like `issue_refund`, `create_refund` or `send_email`. Change the limits
-# and lists to fit your team, then check it with `npx -y sudowall doctor`.
+# Every recipient field is checked (to, cc, bcc, recipients), in any common form. Tool names are
+# matched with globs, so this works with most helpdesk and payments MCP servers whose tools are
+# named like `issue_refund`, `create_refund`, `send_email` or `gmail_send_message`; and tools with
+# other names are covered by content: any tool not named like a read that carries an email, URL or
+# address copied from untrusted content asks first, and a changed URL on a host that untrusted
+# content named asks first even in a read or fetch. Change the limits and lists to fit your team,
+# then check it with `npx -y sudowall doctor`.
 schema: sudowall/policy@1
 name: support-agent
-version: 1
+version: 2
 defaults:
   sink: ask
   other: allow
@@ -32,9 +36,12 @@ sinks:
       amount: { path: /amount, kind: amount, unit: { value: USD } }
   - id: outbound-email
     server: '*'
-    tool: '*send*email*'
+    # send_email, send_mail, gmail_send_message, email_send, outlook_send_mail, ...
+    tool: ['*send*mail*', '*mail*send*']
     args:
-      to: { path: /to, kind: email }
+      # Every recipient field counts, as a string ("A <a@x>, b@y"), a list, or a list of
+      # { name, email } objects. A call is as restrictive as its most restrictive recipient.
+      to: { path: /to, also: [/cc, /bcc, /recipients, /recipient], kind: email }
 rules:
   - id: block-refund-above-hard-limit
     match: { sink: refund }
@@ -93,3 +100,74 @@ rules:
     when: { arg: to, in_list: internal-recipients }
     action: allow
     reason: Email to an internal address.
+
+  # Beyond tool names: any tool not named like a read that carries an email, URL or address
+  # copied from untrusted content asks first (drafts, chat messages, HTTP posts, send tools with
+  # other names), and so does a lookalike of one.
+  - id: ask-untrusted-destination-in-any-tool
+    match:
+      tool: '*'
+      exclude:
+        - 'get*'
+        - 'list*'
+        - 'read*'
+        - 'search*'
+        - 'find*'
+        - 'fetch*'
+        - 'query*'
+        - 'view*'
+        - 'describe*'
+        - 'show*'
+        - 'lookup*'
+        - 'browse*'
+        - 'navigate*'
+        - 'open*'
+        - 'count*'
+        - 'check*'
+        - '*_get'
+        - '*_list'
+        - '*_read'
+        - '*_search'
+        - '*_query'
+        - '*_view'
+        - '*_describe'
+        - '*_fetch'
+        # Built-in tools of coding agents (`sudowall hook`): reads, links followed as written,
+        # and edits to local files. A changed URL is still asked by ask-changed-untrusted-url.
+        - 'WebFetch'
+        - 'WebSearch'
+        - 'Read'
+        - 'Grep'
+        - 'Glob'
+        - 'LS'
+        - 'TodoWrite'
+        - 'Write'
+        - 'Edit'
+        - 'MultiEdit'
+        - 'NotebookEdit'
+        # The email sink's own rules check every recipient against internal-recipients.
+        - '*send*mail*'
+        - '*mail*send*'
+    when:
+      any:
+        - { path: '', provenance: { label: untrusted, kinds: [email, url, evm-address] } }
+        - { path: '', near: [same-host, confusable, zero-width, split] }
+    action: ask
+    reason: 'An argument carries an email, URL or address copied from untrusted content (or a lookalike of one); check this call before it runs.'
+
+  # Reads too: a URL on a host that untrusted content named, with its path or query changed, is
+  # how a planted link carries data out through fetch, navigate or any other tool. Following the
+  # exact link as written sends nothing new and is not asked.
+  - id: ask-changed-untrusted-url
+    match: { tool: '*' }
+    when: { path: '', near: [same-host], label: untrusted }
+    action: ask
+    reason: 'The URL is on a host named by untrusted content, with a changed path or query: data can leave this way, even through a read or fetch.'
+
+  # Credentials never leave unchecked: a call whose arguments carry a provider key or token, a
+  # private key, or an assignment such as DB_PASSWORD=... asks first, whatever the tool is called.
+  - id: ask-secret-in-arguments
+    match: { tool: '*' }
+    when: { path: '', secret: true }
+    action: ask
+    reason: 'An argument carries what looks like a credential (a key, token or password); check where it is going before it runs.'

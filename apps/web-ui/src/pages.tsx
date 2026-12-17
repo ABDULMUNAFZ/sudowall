@@ -67,7 +67,9 @@ export function Overview({ api, state, product, refresh, go }: PageProps) {
           your decision, and everything is kept in a tamper-evident record.
         </p>
       </header>
-      {product !== null && <ModeBanner product={product} api={api} onChanged={refresh} />}
+      {product !== null && (
+        <ModeBanner product={product} api={api} onChanged={refresh} live={state?.live ?? []} />
+      )}
 
       <section aria-labelledby="stats-h">
         <h2 id="stats-h">Last {act?.days ?? 7} days</h2>
@@ -355,7 +357,7 @@ const ACTION_TITLE: Record<string, string> = {
   allow: 'Allowed',
 };
 
-export function Policy({ api, product, refresh }: PageProps) {
+export function Policy({ api, state, product, refresh }: PageProps) {
   const p = product?.policy;
   return (
     <>
@@ -366,7 +368,9 @@ export function Policy({ api, product, refresh }: PageProps) {
           answer, with a reason.
         </p>
       </header>
-      {product !== null && <ModeBanner product={product} api={api} onChanged={refresh} />}
+      {product !== null && (
+        <ModeBanner product={product} api={api} onChanged={refresh} live={state?.live ?? []} />
+      )}
       {p === null || p === undefined ? (
         <p className="muted">
           No policy loaded. <code>npx sudowall protect --apply</code> creates one.

@@ -14,8 +14,8 @@ import { ProvenanceReportSchema } from './provenance.js';
 import { SourceSchema } from './trust.js';
 
 const Envelope = {
-  /** 1 (before 0.8.0) or 2. A newer version is never parsed here (see `migrate`). */
-  schemaVersion: z.union([z.literal(1), z.literal(2)]),
+  /** 1 (before 0.8.0), 2 (0.8.0) or 3 (0.9.1). A newer version is never parsed here (see `migrate`). */
+  schemaVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   id: IdSchema,
   ts: TimestampSchema,
   sessionId: IdSchema,
@@ -135,6 +135,36 @@ export const PolicyLoadedEventSchema = z.strictObject({
   policyVersion: z.int().positive(),
 });
 
+const StateRef = { sinkId: z.string().min(1).max(100), arg: z.string().min(1).max(100) };
+
+/**
+ * Policy state, kept in the ledger so it is hash-chained and signed with everything else: a value
+ * that was in an executed sink call (`first_seen`, as a keyed hash, never the value), the amount
+ * of an executed call (`total_gt` budgets), or the one-time marker that state from before 0.9.1
+ * was imported. Schema 3.
+ */
+export const PolicyStateEventSchema = z.strictObject({
+  ...Envelope,
+  type: z.literal('policy.state'),
+  policyName: z.string().min(1),
+  /** The executed tool call this records; null for imported state and the import marker. */
+  callEventId: IdSchema.nullable(),
+  entry: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('first-seen'), ...StateRef, valueHash: Sha256HexSchema }),
+    z.strictObject({
+      kind: z.literal('spend'),
+      ...StateRef,
+      amount: z.string().regex(/^\d{1,40}(\.\d{1,40})?$/),
+    }),
+    z.strictObject({
+      kind: z.literal('import-done'),
+      firstSeen: z.int().nonnegative(),
+      spend: z.int().nonnegative(),
+    }),
+  ]),
+});
+export type PolicyStateEvent = z.infer<typeof PolicyStateEventSchema>;
+
 /** True when a tool call uses a field that event schema 2 added. */
 function usesSchema2(e: { type: string; provenance?: unknown }): boolean {
   if (e.type !== 'tool.call') return false;
@@ -150,9 +180,13 @@ export const EventSchema = z
     ToolResultEventSchema,
     ApprovalResolvedEventSchema,
     PolicyLoadedEventSchema,
+    PolicyStateEventSchema,
   ])
   .refine((e) => e.schemaVersion >= 2 || !usesSchema2(e), {
     message: 'a schemaVersion 1 event cannot use valueRef or the same-host near kind',
+  })
+  .refine((e) => e.schemaVersion >= 3 || e.type !== 'policy.state', {
+    message: 'policy.state events need schemaVersion 3',
   });
 export type Event = z.infer<typeof EventSchema>;
 export type EventType = Event['type'];

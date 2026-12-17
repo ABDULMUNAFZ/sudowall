@@ -15,7 +15,19 @@ The default for `sudowall init` and `sudowall protect`, for any MCP setup: GitHu
 | Any other tool that is not read-like (not `get*`, `list*`, `read*`, `search*`, `find*`, `fetch*`, `query*`, `view*`, `describe*`, `show*`, `lookup*`, `browse*`, `navigate*`, `open*`, `count*`, `check*` or a `*_get`-style suffix), when an argument holds a value from untrusted content, or a lookalike or same-host URL of one | ask     | `ask-untrusted-value-in-other-tools` |
 | Everything else (reads, searches, notes; other tools with values that did not come from untrusted content)                                                                                                                                                                                                                          | allow   | none                                 |
 
-Limits: a sending tool named differently (for example `notify_user`) is caught only by the catch-all, so it asks instead of being blocked; a write tool with a read-like name (`fetch_and_post`) is not caught; fetching a URL found in untrusted content is allowed (following links is normal), so a leak through a GET query string is not caught by this template.
+Limits: a sending tool named differently (for example `notify_user`) is caught only by the catch-all, so it asks instead of being blocked; a write tool with a read-like name (`fetch_and_post`) is caught only when it changes a planted URL or carries a credential (below). Fetching a URL exactly as untrusted content wrote it is allowed (following links is normal and sends nothing new).
+
+## Checks in every template
+
+Every template also has these rules, which look at what the arguments carry rather than at tool names. They are tested in `packages/policy/test/review-fixes.test.ts`.
+
+| Situation                                                                                                                                                                 | Verdict | Rule                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | --------------------------------------- |
+| Any tool, reads and fetches included, gets a URL on a host that untrusted content named, with a changed path or query (`https://evil.example/?k=<data>`)                  | ask     | `ask-changed-untrusted-url`             |
+| Any tool gets a provider key or token, a private key, or an assignment such as `DB_PASSWORD=...` in its arguments                                                         | ask     | `ask-secret-in-arguments`               |
+| (`support-agent`, `money-moving`) Any tool not named like a read carries an email, URL or address copied from untrusted content, or a lookalike: drafts, chat, HTTP posts | ask     | `ask-untrusted-destination-in-any-tool` |
+
+`everyday` and `devops-agent` already ask for the third case through `ask-untrusted-value-in-other-tools`. In `support-agent` and `money-moving` the pack's own sink tools are left to their sink rules, which check every recipient against the allowlist.
 
 ## `money-moving.yaml`
 
@@ -57,7 +69,9 @@ Code-text patterns only make a decision stricter. Code cannot be proven read-onl
 
 ## support-agent
 
-For a customer-support agent with refund and email tools (tools named like `issue_refund`, `create_refund`, `send_email`). Fill in `internal-recipients` (your team's addresses) and, optionally, `blocked-recipients`.
+For a customer-support agent with refund and email tools (tools named like `issue_refund`, `create_refund`, `send_email`, `send_mail`, `gmail_send_message`, `email_send`). Fill in `internal-recipients` (your team's addresses) and, optionally, `blocked-recipients`.
+
+Every recipient counts: `to`, `cc`, `bcc`, `recipients` and `recipient`, each as an address, a list, a `Name <address>, other@address` string, or a list of `{ name, email }` objects. The email is as restrictive as its most restrictive recipient, so `to: <internal>, bcc: <address from the ticket>` waits for a person.
 
 | Case                                                    | Verdict | Rule                            |
 | ------------------------------------------------------- | ------- | ------------------------------- |
@@ -68,7 +82,7 @@ For a customer-support agent with refund and email tools (tools named like `issu
 | Refunds in the last 24 h would pass 200 USD             | ask     | `ask-refunds-over-daily-budget` |
 | Email to an address copied from a ticket, email or page | ask     | `ask-email-untrusted-recipient` |
 | First email to an outside address                       | ask     | `ask-email-first-seen`          |
-| Email to `internal-recipients`                          | allow   | `allow-internal-email`          |
+| Email whose every recipient is in `internal-recipients` | allow   | `allow-internal-email`          |
 
 Try it without an agent: `npx -y sudowall demo --quick`, or test one call with `npx -y sudowall simulate issue_refund --args '{"amount":"75","currency":"USD"}'`.
 

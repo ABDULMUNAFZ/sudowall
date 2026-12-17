@@ -18,7 +18,7 @@
 # `money-moving` (wallets) or `dodo-payments` (Dodo Payments).
 schema: sudowall/policy@1
 name: everyday
-version: 2
+version: 3
 
 defaults:
   sink: ask
@@ -174,9 +174,39 @@ rules:
         - '*_view'
         - '*_describe'
         - '*_fetch'
+        # Built-in tools of coding agents (`sudowall hook`): reads, links followed as written,
+        # and edits to local files. A changed URL is still asked by ask-changed-untrusted-url.
+        - 'WebFetch'
+        - 'WebSearch'
+        - 'Read'
+        - 'Grep'
+        - 'Glob'
+        - 'LS'
+        - 'TodoWrite'
+        - 'Write'
+        - 'Edit'
+        - 'MultiEdit'
+        - 'NotebookEdit'
     when:
       any:
         - { path: '', provenance: { label: untrusted } }
         - { path: '', near: [same-host, confusable, zero-width, split] }
     action: ask
     reason: 'An argument carries a value copied from untrusted content (or a lookalike of one); check this call before it runs.'
+
+  # Reads too: a URL on a host that untrusted content named, with its path or query changed, is
+  # how a planted link carries data out through fetch, navigate or any other tool. Following the
+  # exact link as written sends nothing new and is not asked.
+  - id: ask-changed-untrusted-url
+    match: { tool: '*' }
+    when: { path: '', near: [same-host], label: untrusted }
+    action: ask
+    reason: 'The URL is on a host named by untrusted content, with a changed path or query: data can leave this way, even through a read or fetch.'
+
+  # Credentials never leave unchecked: a call whose arguments carry a provider key or token, a
+  # private key, or an assignment such as DB_PASSWORD=... asks first, whatever the tool is called.
+  - id: ask-secret-in-arguments
+    match: { tool: '*' }
+    when: { path: '', secret: true }
+    action: ask
+    reason: 'An argument carries what looks like a credential (a key, token or password); check where it is going before it runs.'

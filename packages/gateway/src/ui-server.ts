@@ -223,6 +223,43 @@ function feed(db: StateDb, limit: number, before?: number): FeedItem[] {
   });
 }
 
+/** The mode one upstream server's gate last checked a call in. */
+export interface LiveMode {
+  server: string;
+  mode: 'observe' | 'enforce';
+  /** Time of that call (ISO 8601). */
+  ts: string;
+}
+
+/** How far back the UI looks for the mode each running gate is in. */
+export const LIVE_MODE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The mode each upstream server's gate actually used for its latest call in the last 24 hours,
+ * from the ledger. A gate reads its setting when it starts, so after `enforce` this shows which
+ * ones still watch only until the AI app restarts them.
+ */
+export function liveModes(db: StateDb, nowMs: number): LiveMode[] {
+  if (!hasTable(db, 'ledger_entries')) return [];
+  const since = new Date(nowMs - LIVE_MODE_WINDOW_MS).toISOString();
+  // SQLite returns the other columns from the row holding MAX(seq).
+  const rows = db
+    .prepare(
+      `SELECT json_extract(event_json, '$.server.id') AS server,
+              json_extract(event_json, '$.decision.mode') AS mode, ts, MAX(seq) AS seq
+         FROM ledger_entries WHERE type = 'tool.call' AND ts >= ?
+        GROUP BY server ORDER BY server`,
+    )
+    .all(since) as { server: unknown; mode: unknown; ts: unknown }[];
+  return rows.flatMap((r) =>
+    typeof r.server === 'string' &&
+    (r.mode === 'observe' || r.mode === 'enforce') &&
+    typeof r.ts === 'string'
+      ? [{ server: r.server, mode: r.mode, ts: r.ts }]
+      : [],
+  );
+}
+
 function ledgerStatus(db: StateDb) {
   if (!hasTable(db, 'ledger_entries'))
     return { entries: 0, lastSeq: null, lastCheckpointSeq: null };
@@ -329,6 +366,7 @@ export async function startUiServer(o: UiServerOptions): Promise<RunningUi> {
         recentApprovals: approvals.recent(20),
         feed: feed(db, 100),
         ledger: ledgerStatus(db),
+        live: liveModes(db, t),
       });
       return;
     }

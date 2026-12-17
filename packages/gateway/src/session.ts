@@ -1498,7 +1498,7 @@ export class Session {
     const spent =
       p.forwarded && (outcome === 'ok' || outcome === 'timeout' || outcome === 'cancelled');
     try {
-      call.reservation?.settle(spent);
+      call.reservation?.settle(spent, { sessionId: this.id, callEventId: call.event.id });
     } catch (e) {
       this.log.error('POLICY STATE FAILED: a budget amount could not be recorded', {
         eventId: call.event.id,

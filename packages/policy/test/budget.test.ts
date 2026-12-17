@@ -2,7 +2,6 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { openStateDb } from '@sudowall/ledger';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
@@ -13,7 +12,7 @@ import {
   PolicyError,
   PolicyStateStore,
 } from '../src/index.js';
-import { ADDR, BASE, EMPTY, MemoryState, pay, policy } from './helpers.js';
+import { ADDR, BASE, EMPTY, MemoryState, pay, policy, testLedger } from './helpers.js';
 
 const NOW = new Date('2026-12-15T12:00:00.000Z');
 const HOUR = 3_600_000;
@@ -129,8 +128,9 @@ describe('exact decimal sums', () => {
 
 describe('recording and reading spending', () => {
   it('records amounts of executed sink calls and reads them back by window', () => {
-    const db = openStateDb(join(mkdtempSync(join(tmpdir(), 'sw-budget-')), 'state.db'));
-    const store = new PolicyStateStore(db, randomBytes(32));
+    const ledger = testLedger(join(mkdtempSync(join(tmpdir(), 'sw-budget-')), 'state.db'));
+    const db = ledger.db;
+    const store = new PolicyStateStore(ledger, randomBytes(32));
     const p = budget('1');
     for (const a of executedAmounts(p, pay({ to: ADDR.trusted, amount: '0.25' }))) {
       store.recordAmount('test', a.sinkId, a.arg, a.amount, new Date(NOW.getTime() - 3 * HOUR));

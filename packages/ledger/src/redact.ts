@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import {
+  findSecrets,
   globMatch,
   sha256Hex,
   tgjson,
@@ -12,7 +13,9 @@ import {
  * Built-in redaction rules, applied before anything is hashed or stored (ledger-spec §8).
  * Bump this when the built-in rules change; events record `1000 * BUILTIN + user ruleVersion`.
  */
-export const BUILTIN_REDACTION_VERSION = 1;
+export const BUILTIN_REDACTION_VERSION = 2;
+// 2: secret detection shared with the policy (`findSecrets`, aggressive level): adds AWS secret
+//    access keys, `DB_PASSWORD=...` assignments and `password: hunter2`-style text.
 
 export type RedactionMethod = 'removed' | 'hmac-sha256';
 
@@ -30,20 +33,7 @@ export interface RedactionRuleInput {
  * The bare key `token` is not included: in payment tools it names a currency (`"ETH"`).
  */
 const SECRET_KEY =
-  /(password|passwd|passphrase|secret|apikey|privatekey|secretkey|signingkey|mnemonic|seedphrase|authorization|cookie|credentials?|(?:access|refresh|auth|bearer|id|session|api|oauth|csrf|xsrf)token)$/;
-
-/** Secret-looking substrings in any string value. Linear-time patterns only (no nesting). */
-const SECRET_VALUES: readonly RegExp[] = [
-  /-----BEGIN [A-Z0-9 ]{0,40}PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]{0,40}PRIVATE KEY-----/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,
-  /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})/g,
-  /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}/g,
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}/g,
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
-  /\bAIza[0-9A-Za-z_-]{35}/g,
-  /\b[rs]k_(?:live|test)_[0-9A-Za-z]{16,}/g,
-  /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/g,
-];
+  /(password|passwd|passphrase|secret|apikey|privatekey|secretkey|secretaccesskey|signingkey|mnemonic|seedphrase|authorization|cookie|credentials?|(?:access|refresh|auth|bearer|id|session|api|oauth|csrf|xsrf)token)$/;
 
 export const REDACTED = '[redacted]';
 
@@ -53,15 +43,15 @@ export function isSecretKey(key: string): boolean {
 
 /** Replaces secret-looking substrings. Returns the input unchanged when nothing matched. */
 export function redactString(s: string): string {
-  let out = s;
-  for (const re of SECRET_VALUES) {
-    re.lastIndex = 0;
-    if (re.test(out)) {
-      re.lastIndex = 0;
-      out = out.replace(re, REDACTED);
-    }
+  const hits = findSecrets(s, 'aggressive');
+  if (hits.length === 0) return s;
+  let out = '';
+  let at = 0;
+  for (const h of hits) {
+    out += s.slice(at, h.start) + REDACTED;
+    at = h.end;
   }
-  return out;
+  return out + s.slice(at);
 }
 
 const escapePointer = (k: string) => k.replace(/~/g, '~0').replace(/\//g, '~1');

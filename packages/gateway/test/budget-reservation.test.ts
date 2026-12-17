@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStateDb } from '@sudowall/ledger';
+import { Ledger, loadOrCreateKeys } from '@sudowall/ledger';
 import { parsePolicyYaml, PolicyStateStore } from '@sudowall/policy';
 import { describe, expect, it } from 'vitest';
 import { PolicyPipeline } from '../src/policy-pipeline.js';
@@ -20,8 +20,12 @@ const SUPPORT = readFileSync(
 const NOW = new Date('2026-12-15T12:00:00.000Z');
 
 function pipeline() {
-  const db = openStateDb(join(tempDir(), 'state.db'));
-  const state = new PolicyStateStore(db, randomBytes(32));
+  const dir = tempDir();
+  const ledger = Ledger.open({
+    path: join(dir, 'state.db'),
+    keys: loadOrCreateKeys(join(dir, 'keys')),
+  });
+  const state = new PolicyStateStore(ledger, randomBytes(32));
   const engine = {
     observe: () => null,
     analyze: () => ({ sessionTainted: false, values: [], matches: [] }),
@@ -42,7 +46,7 @@ function pipeline() {
       rawSha256: '0'.repeat(64),
       now: at,
     });
-  return { p, refund, state, db };
+  return { p, refund, state, ledger };
 }
 
 const budgetRule = (v: { matchedRules: { ruleId: string }[] }) =>
@@ -59,14 +63,14 @@ describe('rolling budgets count calls in flight', () => {
   });
 
   it('a call that did not run frees its amount; one that ran is kept for later processes', () => {
-    const { refund, state, db } = pipeline();
+    const { refund, state, ledger } = pipeline();
     const a = refund('150.00');
     const b = refund('40.00');
     a.reservation?.settle(false); // blocked, denied or failed upstream: never spent
     expect(refund('45.00').verdict).toBe('allow'); // 40 + 45
     b.reservation?.settle(true);
     expect(state.amountsSince('support-agent', 'refund', 'amount', new Date(0))).toEqual(['40']);
-    db.close();
+    ledger.close();
   });
 
   it('settling twice records the amount once', () => {

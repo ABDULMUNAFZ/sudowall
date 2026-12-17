@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { parseConfig } from '@sudowall/core';
+import { openStateDb } from '@sudowall/ledger';
 import { parsePolicyYaml } from '@sudowall/policy';
 
 const CLI = fileURLToPath(new URL('../dist/main.js', import.meta.url));
@@ -116,7 +117,22 @@ describe('demo --ci', () => {
     expect(dir).toBeDefined();
     expect(existsSync(join(String(dir), 'sudowall', 'names.json'))).toBe(true);
     const flags = ['--db', join(String(dir), 'ledger.db'), '--key-dir', join(String(dir), 'keys')];
-    const text = cli(['incident', '5', ...flags]);
+    // The first paused call and the first blocked one, by ledger position (policy state entries
+    // sit between the calls, so positions are looked up rather than assumed).
+    const db = openStateDb(join(String(dir), 'ledger.db'), { readonly: true });
+    const seqOf = (verdict: string) =>
+      String(
+        (
+          db
+            .prepare(
+              "SELECT seq FROM ledger_entries WHERE type = 'tool.call' AND json_extract(event_json, '$.decision.verdict') = ? ORDER BY seq LIMIT 1",
+            )
+            .get(verdict) as { seq: number }
+        ).seq,
+      );
+    const [asked, blocked] = [seqOf('ask'), seqOf('block')];
+    db.close();
+    const text = cli(['incident', asked, ...flags]);
     expect(text.code, text.stderr).toBe(0);
     expect(text.stdout).toContain('Decision: ask; human denied it');
     expect(text.stdout).toMatch(
@@ -126,7 +142,7 @@ describe('demo --ci', () => {
     expect(text.stdout).toContain('all covered by a signed checkpoint');
     // The payout email was read after this payment and must not appear as its cause.
     expect(text.stdout).not.toContain('payout');
-    const json = JSON.parse(cli(['incident', '10', '--format', 'json', ...flags]).stdout) as {
+    const json = JSON.parse(cli(['incident', blocked, '--format', 'json', ...flags]).stdout) as {
       call: { verdict: string };
       path: { match: { type: string; nearKind: string } }[];
     };

@@ -160,7 +160,7 @@ export class GatewayStore {
   /** Policy state (`first_seen`), in the shared state database. */
   policyState(): PolicyStateStore {
     this.policyStateCache ??= new PolicyStateStore(
-      this.ledger().db,
+      this.ledger(),
       deriveKey(this.keys().hmacSecret, 'policy-state'),
     );
     return this.policyStateCache;

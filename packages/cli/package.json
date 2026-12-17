@@ -31,7 +31,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "2.4.0",
-    "@modelcontextprotocol/server-filesystem": "2.1.0",
+    "@modelcontextprotocol/server-filesystem": "2.4.3",
     "@sudowall/core": "workspace:*",
     "@sudowall/gateway": "workspace:*",
     "@sudowall/graph": "workspace:*",

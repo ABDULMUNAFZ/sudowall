@@ -136,6 +136,17 @@ export async function ledgerCommand(args: string[], flags: LedgerFlags): Promise
         if (expected === undefined) {
           say('Note: no expected public key was available, so the signer was not checked.');
         }
+        const stray = withDb(dbPath, oldStateRows);
+        if (stray.rows > 0 && stray.imported) {
+          say(
+            `WARNING: ${count(stray.rows, 'row', 'rows')} of policy state sit in the tables SudoWall 0.9.0 used, outside the signed ledger. ` +
+              'SudoWall ignores them (budgets and first-seen records are read from the ledger), so something wrote them after the import: check what has write access to this file.',
+          );
+        } else if (stray.rows > 0) {
+          say(
+            `Note: ${count(stray.rows, 'row', 'rows')} of policy state from an earlier version are moved into the signed ledger when a gateway next starts.`,
+          );
+        }
         if (flags.strict === true && (r.unsignedTail > 0 || anchor === undefined)) {
           if (r.unsignedTail > 0) {
             const newest = withDb(dbPath, newestEntryTime);
@@ -262,4 +273,26 @@ export async function ledgerCommand(args: string[], flags: LedgerFlags): Promise
     default:
       throw new UsageError('usage: ledger verify | inspect <seq> | export | anchor | key show');
   }
+}
+
+/**
+ * Rows in the policy-state tables of 0.9.0 and earlier, and whether the one-time import into the
+ * ledger has run (after it, such rows were written outside SudoWall and are ignored).
+ */
+function oldStateRows(db: StateDb): { rows: number; imported: boolean } {
+  const has = (t: string) =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t) !==
+    undefined;
+  let rows = 0;
+  for (const t of ['policy_first_seen', 'policy_spend']) {
+    if (has(t)) rows += (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n;
+  }
+  const imported =
+    has('ledger_entries') &&
+    db
+      .prepare(
+        "SELECT 1 FROM ledger_entries WHERE type = 'policy.state' AND json_extract(event_json, '$.entry.kind') = 'import-done' LIMIT 1",
+      )
+      .get() !== undefined;
+  return { rows, imported };
 }

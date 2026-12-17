@@ -84,6 +84,34 @@ export function isLoopbackHost(hostname: string): boolean {
 }
 
 /**
+ * A webhook told about each new approval, for a phone (an ntfy topic) or a chat bot. It gets the
+ * server and tool names and the deadline, never the call's arguments.
+ */
+export const ApprovalWebhookSchema = z.strictObject({
+  url: z.url().refine(
+    (raw) => {
+      const u = URL.parse(raw);
+      return (
+        u !== null &&
+        (u.protocol === 'https:' || (u.protocol === 'http:' && isLoopbackHost(u.hostname))) &&
+        u.username === '' &&
+        u.password === '' &&
+        u.hash === ''
+      );
+    },
+    {
+      message:
+        'approval webhook URL must be https (or http to 127.0.0.1 / localhost / [::1]), without credentials or a fragment',
+    },
+  ),
+  /** `json`: a JSON object with a `text` field; `ntfy`: the text as the body, ntfy's headers. */
+  format: z.enum(['json', 'ntfy']).default('json'),
+  /** Environment variable whose value is sent as the `Authorization` header (e.g. `Bearer tk_…`). */
+  authToken: z.strictObject({ fromEnv: EnvNameSchema }).optional(),
+  timeoutMs: z.int().min(100).max(30_000).default(5_000),
+});
+
+/**
  * Optional export of a sanitized copy of each recorded event to a Cribl HTTP/S (Bulk API)
  * Source (`docs/integrations/cribl.md`, ADR 0027). Off unless `enabled` is true. The token is
  * only ever read from an environment variable, so config files never hold it.
@@ -354,8 +382,13 @@ export const ConfigSchema = z
         onTimeout: z.enum(['deny', 'allow']).default('deny'),
         /** How often the waiting gateway checks the approval's status. */
         pollIntervalMs: z.int().min(50).max(5000).default(250),
-        /** Desktop notification (`notify-send` on Linux) for each new approval. */
+        /**
+         * Desktop notification for each new approval (Windows toast, macOS Notification Center,
+         * `notify-send` on Linux): server and tool name only.
+         */
         notify: z.boolean().default(true),
+        /** Off unless set: also POST each new approval (names and deadline only) to this URL. */
+        webhook: ApprovalWebhookSchema.optional(),
       })
       .prefault({}),
     ui: UiConfigSchema,

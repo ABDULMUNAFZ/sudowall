@@ -50,7 +50,7 @@ export interface PipelineVerdict {
 /** An amount counted against rolling budgets while its call is in flight. */
 export interface Reservation {
   /** `true`: keep it as spent (persisted). `false`: the call did not run; drop it. Idempotent. */
-  settle(spent: boolean): void;
+  settle(spent: boolean, origin?: { sessionId: string; callEventId: string }): void;
 }
 
 /** Content a server returned outside a tool call (resource read, prompt). */

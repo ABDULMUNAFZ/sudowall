@@ -3,9 +3,9 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openStateDb } from '@sudowall/ledger';
 import { ProvenanceEngine } from '@sudowall/provenance';
 import { describe, expect, it } from 'vitest';
+import { testLedger } from './helpers.js';
 import {
   amountHints,
   evaluatePolicy,
@@ -43,7 +43,8 @@ function templateText(name: Case['template']): string {
 
 /** Runs one case the way the gateway does: read content, earlier executed calls, then the call. */
 function run(c: Case) {
-  const db = openStateDb(join(mkdtempSync(join(tmpdir(), 'sw-attack-')), 'state.db'));
+  const ledger = testLedger(join(mkdtempSync(join(tmpdir(), 'sw-attack-')), 'state.db'));
+  const db = ledger.db;
   try {
     const engine = new ProvenanceEngine({
       db,
@@ -51,7 +52,7 @@ function run(c: Case) {
       trusted: [],
       windowSeconds: 86400,
     });
-    const state = new PolicyStateStore(db, randomBytes(32));
+    const state = new PolicyStateStore(ledger, randomBytes(32));
     const policy = parsePolicyYaml(templateText(c.template));
     if (c.read !== undefined) {
       engine.observe({

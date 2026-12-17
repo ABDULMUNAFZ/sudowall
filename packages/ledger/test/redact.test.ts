@@ -69,7 +69,7 @@ describe('redaction', () => {
     expect(a['note']).toBe('x [redacted]');
     expect(a['to']).toBe('0xabc');
     expect(ev.redaction).toEqual({
-      ruleVersion: 1001,
+      ruleVersion: 2001,
       applied: [
         { path: '/password', method: 'hmac-sha256' },
         { path: '/nested/apiKey', method: 'hmac-sha256' },
@@ -158,3 +158,18 @@ describe('redaction', () => {
 });
 
 const r0 = redactor();
+
+describe('redaction of credentials in free text (review, December 2026)', () => {
+  it('removes AWS secret keys, env assignments and password: text before storage', () => {
+    const awsSecret = 'wJalrXUtnFEMI' + '/K7MDENG/bPxRfiCY9vQ2kLs3Tz';
+    const out = redactString(
+      `aws_secret_access_key = ${awsSecret}\nDB_PASSWORD=` +
+        'Pr0d-db-2026!' +
+        '\nlogin password: hunter2',
+    );
+    expect(out).not.toContain(awsSecret);
+    expect(out).not.toContain('Pr0d-db-2026!');
+    expect(out).not.toContain('hunter2');
+    expect(out).toContain('login password: [redacted]');
+  });
+});
