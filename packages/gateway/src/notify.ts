@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { join } from 'node:path';
+import { win32 } from 'node:path';
 import type { Config } from '@sudowall/core';
 import type { Logger } from './log.js';
 
@@ -81,7 +81,8 @@ export function desktopCommand(
   if (platform === 'win32') {
     const root = env['SystemRoot'] ?? 'C:\\Windows';
     return {
-      command: join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+      // Windows path rules whatever the host, so the command is right wherever it is built.
+      command: win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       args: ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_TOAST],
       env: { SUDOWALL_NOTICE_TITLE: title, SUDOWALL_NOTICE_BODY: body },
     };
