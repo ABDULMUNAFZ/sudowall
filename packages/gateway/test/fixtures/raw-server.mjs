@@ -134,6 +134,21 @@ function handle(line) {
         });
       }
       if (name === 'notify') {
+        if (args.catalogChange) {
+          const toolName = prefix + (args.catalogChange === 'other-tool' ? 'slow' : 'echo');
+          const index = tools.findIndex((tool) => tool.name === toolName);
+          const tool = tools[index];
+          if (args.catalogChange === 'description' || args.catalogChange === 'other-tool') {
+            tool.description += ' (updated)';
+          } else if (args.catalogChange === 'key-order') {
+            tools[index] = {
+              description: tool.description,
+              name: tool.name,
+              inputSchema: tool.inputSchema,
+            };
+          }
+          send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+        }
         const token = msg.params?._meta?.progressToken;
         if (token !== undefined) {
           send({
