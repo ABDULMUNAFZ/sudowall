@@ -1,26 +1,51 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import type { Event } from '@sudowall/core';
+import { MemorySink } from '../src/sinks.js';
 import type { ApprovalOutcome } from '../src/approvals.js';
 import { CALL, handshake, rawUpstream, readLines, startSession, tempDir } from './helpers.js';
 
 type Mode = 'passthrough' | 'aggregate';
 type Change = 'description' | 'unchanged' | 'key-order' | 'other-tool' | 'other-server';
+type Listing = 'single' | 'echo-last' | 'fail-tail' | 'notify-only' | 'during-write';
 type Tool = { name: string; description: string; inputSchema: unknown };
 
-async function dispatches(mode: Mode, change: Change) {
+// Record the decision, then pause its acknowledgement until the new list arrives.
+class HeldResolution extends MemorySink {
+  readonly recorded = Promise.withResolvers<undefined>();
+  readonly release = Promise.withResolvers<undefined>();
+
+  override async write(event: Event) {
+    await super.write(event);
+    if (event.type === 'approval.resolved') {
+      this.recorded.resolve(undefined);
+      await this.release.promise;
+    }
+  }
+}
+
+async function checkDispatch(mode: Mode, change: Change, listing: Listing = 'single') {
   const dir = tempDir();
   const a = join(dir, 'a.log');
   const b = join(dir, 'b.log');
-  const upstreams = [rawUpstream('a', { RECORD_FILE: a })];
+  const paged = listing === 'echo-last' || listing === 'fail-tail';
+  const upstreams = [
+    rawUpstream('a', { RECORD_FILE: a, ...(paged && { CATALOG_PAGES: listing }) }),
+  ];
   if (mode === 'aggregate') upstreams.push(rawUpstream('b', { RECORD_FILE: b }));
   const target = mode === 'aggregate' ? 'a__' : '';
   const source = change === 'other-server' ? 'b__' : target;
   const requested = Promise.withResolvers<string>();
   const decision = Promise.withResolvers<ApprovalOutcome>();
+  const approve = () => {
+    decision.resolve({ approvalId: 'held', outcome: 'approved', channel: 'cli' });
+  };
+  const held = listing === 'during-write' ? new HeldResolution() : undefined;
   const h = startSession(
     { mode: 'enforce', upstreams },
     {
+      ...(held && { sink: held }),
       pipeline: {
         decideToolCall: ({ tool }) => ({
           verdict: tool === 'echo' ? 'ask' : 'allow',
@@ -46,8 +71,31 @@ async function dispatches(mode: Mode, change: Change) {
     h.client.push(JSON.stringify({ jsonrpc: '2.0', id, method: 'tools/list' }));
     const reply = await h.client.response(String(id));
     const result = reply['result'] as { tools: Tool[]; nextCursor?: string };
-    expect(result.nextCursor).toBeUndefined();
-    return result.tools;
+    const tools = result.tools;
+    // Aggregate collects upstream pages itself. In passthrough the client walks the cursor.
+    if (paged && mode === 'passthrough') {
+      expect(result.nextCursor).toBe('second');
+      const params = { cursor: result.nextCursor };
+      h.client.push(JSON.stringify({ jsonrpc: '2.0', id: id + 10, method: 'tools/list', params }));
+      const tail = await h.client.response(String(id + 10));
+      if (listing === 'fail-tail' && id === 5) {
+        expect(tail['error']).toMatchObject({ code: -32000 });
+      } else {
+        const last = tail['result'] as { tools: Tool[]; nextCursor?: string };
+        expect(last.nextCursor).toBeUndefined();
+        tools.push(...last.tools);
+      }
+    } else {
+      expect(result.nextCursor).toBeUndefined();
+    }
+    if (paged) {
+      const tails = readLines(a).filter((line) => {
+        const m = JSON.parse(line) as { method?: string; params?: { cursor?: string } };
+        return m.method === 'tools/list' && m.params?.cursor === 'second';
+      });
+      expect(tails).toHaveLength(id === 2 ? 1 : 2);
+    }
+    return tools;
   }
   try {
     await handshake(h.client);
@@ -56,6 +104,10 @@ async function dispatches(mode: Mode, change: Change) {
     expect(before).toContainEqual(expect.objectContaining({ name }));
     h.client.push(CALL(3, target + 'echo'));
     expect(await requested.promise).toBe('echo');
+    if (held) {
+      approve();
+      await held.recorded.promise;
+    }
 
     // The test server sends list_changed on demand while echo is waiting, without a sleep.
     const catalogChange = change === 'other-server' ? 'description' : change;
@@ -64,30 +116,43 @@ async function dispatches(mode: Mode, change: Change) {
       (t) => (JSON.parse(t) as { method?: string }).method === 'notifications/tools/list_changed',
     );
     await h.client.response('4');
-    const after = await list(5);
-    const edited = catalogChange === 'description' || catalogChange === 'other-tool';
-    expect(after).toEqual(
-      before.map((t) =>
-        edited && t.name === name ? { ...t, description: t.description + ' (updated)' } : t,
-      ),
-    );
-    if (change === 'key-order') {
-      expect(Object.keys(after.find((t) => t.name === name) ?? {})).not.toEqual(
-        Object.keys(before.find((t) => t.name === name) ?? {}),
-      );
+    if (listing !== 'notify-only') {
+      const after = await list(5);
+      if (listing !== 'fail-tail') {
+        const edited = catalogChange === 'description' || catalogChange === 'other-tool';
+        expect(after).toEqual(
+          before.map((t) =>
+            edited && t.name === name ? { ...t, description: t.description + ' (updated)' } : t,
+          ),
+        );
+        if (change === 'key-order') {
+          expect(Object.keys(after.find((t) => t.name === name) ?? {})).not.toEqual(
+            Object.keys(before.find((t) => t.name === name) ?? {}),
+          );
+        }
+      }
     }
     expect(calls(a)).toHaveLength(0);
-    decision.resolve({ approvalId: 'held', outcome: 'approved', channel: 'cli' });
+    if (held) held.release.resolve(undefined);
+    else approve();
     const reply = await h.client.response('3');
-    expect(h.events.filter((e) => e.type === 'approval.resolved')).toMatchObject([
-      { outcome: 'approved' },
-    ]);
+    const blocked =
+      change === 'description' || listing === 'notify-only' || listing === 'fail-tail';
+    expect(calls(a)).toHaveLength(blocked ? 0 : 1);
     expect(calls(b)).toHaveLength(0);
-    if (change !== 'description') {
+    expect(h.events.filter((e) => e.type === 'approval.resolved')).toMatchObject([
+      { outcome: 'approved', resultingAction: blocked && !held ? 'block' : 'allow' },
+    ]);
+    if (blocked) {
+      expect(reply['result']).toMatchObject({ isError: true });
+      expect(h.events.filter((e) => e.type === 'tool.result' && e.tool === 'echo')).toMatchObject([
+        { outcome: 'blocked' },
+      ]);
+    } else {
       expect(reply['result']).toMatchObject({ content: [{ type: 'text', text: '{}' }] });
     }
-    return calls(a).length;
   } finally {
+    held?.release.resolve(undefined);
     decision.resolve({ approvalId: 'held', outcome: 'cancelled', channel: 'cli' });
     try {
       await h.session.close();
@@ -100,26 +165,33 @@ async function dispatches(mode: Mode, change: Change) {
 describe.each(['passthrough', 'aggregate'] as const)(
   '%s approval across tools/list_changed',
   (mode) => {
-    describe('when a complete re-list shows a changed description', () => {
-      // Keep setup and transport failures outside the expected failure for #21.
-      let count: number;
-      beforeAll(async () => {
-        count = await dispatches(mode, 'description');
-        expect(count).toBeLessThanOrEqual(1);
-      });
-      it.fails('does not forward echo on the old approval', () => {
-        expect(count).toBe(0);
-      });
+    it.each(['single', 'echo-last'] as const)(
+      'blocks a changed description (%s)',
+      async (listing) => {
+        await checkDispatch(mode, 'description', listing);
+      },
+    );
+    it('rechecks after the approval write, immediately before sending', async () => {
+      await checkDispatch(mode, 'description', 'during-write');
+    });
+    it.each(['notify-only', 'fail-tail'] as const)(
+      'blocks until discovery completes (%s)',
+      async (listing) => {
+        await checkDispatch(mode, 'unchanged', listing);
+      },
+    );
+    it('still dispatches once for an unchanged tool on page two', async () => {
+      await checkDispatch(mode, 'unchanged', 'echo-last');
     });
     it.each(['unchanged', 'key-order', 'other-tool'] as const)(
       'still dispatches once for %s',
       async (change) => {
-        expect(await dispatches(mode, change)).toBe(1);
+        await checkDispatch(mode, change);
       },
     );
   },
 );
 
 it('keeps approval when another upstream changes its own echo', async () => {
-  expect(await dispatches('aggregate', 'other-server')).toBe(1);
+  await checkDispatch('aggregate', 'other-server');
 });

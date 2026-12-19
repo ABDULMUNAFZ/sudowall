@@ -4,6 +4,7 @@
 // 2026-07-28 (envelope + server/discover) eras.
 //
 // Env:
+//   CATALOG_PAGES  echo-last, or fail-tail to return an error on the second page after notify
 //   RECORD_FILE   append every received line, verbatim, to this file
 //   TOOLS_PREFIX  prefix for tool names (to create or avoid collisions between instances)
 //   CRASH_ON_START=1  exit immediately (restart backoff tests)
@@ -14,6 +15,8 @@ if (process.env.CRASH_ON_START === '1') process.exit(3);
 
 const prefix = process.env.TOOLS_PREFIX ?? '';
 const record = process.env.RECORD_FILE;
+const pages = process.env.CATALOG_PAGES;
+let failTail = false;
 const tools = ['echo', 'slow', 'crash', 'huge', 'notify', 'sample', 'mrtr'].map((n) => ({
   name: `${prefix}${n}`,
   description: `test tool ${n}`,
@@ -81,8 +84,21 @@ function handle(line) {
       });
     case 'ping':
       return reply({});
-    case 'tools/list':
-      return reply({ tools });
+    case 'tools/list': {
+      if (!pages) return reply({ tools });
+      const echo = tools.slice(0, 1);
+      const rest = tools.slice(1);
+      const [first, second] = pages === 'echo-last' ? [rest, echo] : [echo, rest];
+      if (msg.params?.cursor === undefined) return reply({ tools: first, nextCursor: 'second' });
+      if (failTail || msg.params.cursor !== 'second') {
+        return send({
+          jsonrpc: '2.0',
+          id: msg.id,
+          error: { code: -32000, message: 'Page unavailable' },
+        });
+      }
+      return reply({ tools: second });
+    }
     case 'tools/call': {
       const name = String(msg.params?.name ?? '').slice(prefix.length);
       const args = msg.params?.arguments ?? {};
@@ -135,6 +151,7 @@ function handle(line) {
       }
       if (name === 'notify') {
         if (args.catalogChange) {
+          failTail = pages === 'fail-tail';
           const toolName = prefix + (args.catalogChange === 'other-tool' ? 'slow' : 'echo');
           const index = tools.findIndex((tool) => tool.name === toolName);
           const tool = tools[index];
