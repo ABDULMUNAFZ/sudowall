@@ -48,6 +48,10 @@ Scope: the SudoWall gateway, CLI, local web UI and ledger running on one user's 
 | T19 | The provenance index cannot record a result (disk full, database locked) and a later call uses its values     | Elevation of privilege            | Fail closed: until `provenance.windowSeconds` has passed since the failure, every call that would be allowed asks instead (`provenance-gap`)                                                                                  |
 | T20 | An upstream or its stderr logs a credential                                                                   | Information disclosure            | Upstream stderr lines pass through secret redaction (URL credentials, bearer tokens, `key=value` secrets, known token formats, long random strings) before they are logged                                                    |
 
+**Pending tool approvals (T7).** The gateway compares complete tool listings within each upstream session. It checks the original name and canonical tool definition again when approval resolves and just before sending. A changed or missing definition or an unfinished refresh blocks the waiting call. A completed re-list of the same tool permits the original decision even if another tool changed. If the definition changes during the ledger write, the approval can already say allow. The subsequent blocked result records that the gateway did not send the call.
+
+This check cannot detect an unannounced change without a new list. A direct call before any discovery has no definition to compare. Its pending decision expires on the first tool listing or change notification. The comparison does not scan for instructions, authenticate an upstream or grant standing approval.
+
 ## Residual risks and honest limits
 
 - **Bypass.** The gate only sees calls routed through it. An agent with other tools, its own HTTP access, or the raw credentials can act around it. Removing raw secrets from agent configs (vault, post-deadline) narrows this. Until then, upstream secrets live in environment variables that the agent host may also be able to read.

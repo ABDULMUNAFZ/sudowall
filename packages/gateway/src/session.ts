@@ -26,6 +26,7 @@ import {
 } from './jsonrpc.js';
 import type { Logger } from './log.js';
 import { MemoryNameStore, Namespacer, type NameStore } from './namespacing.js';
+import { ApprovalCatalog, MAX_LIST_PAGES, validToolPage } from './approval-catalog.js';
 import type { ApprovalChannel, ApprovalOutcome } from './approvals.js';
 import type { DecisionPipeline, PipelineVerdict, Reservation } from './pipeline.js';
 import type { EventSink } from './sinks.js';
@@ -39,6 +40,8 @@ import {
   modernMeta,
 } from './upstream.js';
 
+const STALE_APPROVAL =
+  'The tool definition changed or could not be verified during approval. Refresh the tool list and request a new decision.';
 const ENV_VERSION = 'io.modelcontextprotocol/protocolVersion';
 const ENV_CAPS = 'io.modelcontextprotocol/clientCapabilities';
 const ENV_INFO = 'io.modelcontextprotocol/clientInfo';
@@ -48,8 +51,6 @@ const UNSUPPORTED_CLIENT_CAPS = ['sampling', 'elicitation', 'roots', 'tasks'];
 const UNSUPPORTED_SERVER_CAPS = ['tasks'];
 /** 2026-07-28 form of task support (`capabilities.extensions`); removed on both sides. */
 const TASKS_EXTENSION = 'io.modelcontextprotocol/tasks';
-/** Pages of a list method the gateway reads from one upstream before reporting the list incomplete. */
-const MAX_LIST_PAGES = 100;
 /** `_meta` key carrying the machine-readable gateway decision on results the gateway produced. */
 export const DECISION_META_KEY = 'sudowall/decision';
 
@@ -143,6 +144,18 @@ export class Session {
   private resourceOwner = new Map<string, UpstreamConnection>();
   private readonly handshakes = new Map<UpstreamConnection, Promise<boolean>>();
   private listsFresh = false;
+  private listRefresh: Promise<void> | undefined;
+  private refreshInvalidated = false;
+  private readonly catalogs = new Map<UpstreamConnection, ApprovalCatalog>();
+
+  private catalog(up: UpstreamConnection): ApprovalCatalog {
+    let catalog = this.catalogs.get(up);
+    if (!catalog) {
+      catalog = new ApprovalCatalog();
+      this.catalogs.set(up, catalog);
+    }
+    return catalog;
+  }
 
   constructor(private readonly opts: SessionOptions) {
     this.cfg = opts.config;
@@ -364,6 +377,17 @@ export class Session {
       }
       await this.toolCall(m, up, nameNode.value, nameNode.value, text, m.idKey);
       return;
+    }
+    if (m.method === 'tools/list') {
+      const cursor = rawGet(m.root, 'params', 'cursor');
+      const accept = this.catalog(up).begin(
+        cursor === undefined ? undefined : cursor.kind === 'string' ? cursor.value : null,
+      );
+      rewrite = (res) => {
+        const result = rawGet(res.root, 'result');
+        if (res.kind === 'response' && !res.isError && result) accept(nodeValue(res.text, result));
+        return res.text;
+      };
     }
     this.forward(m, up, text, m.idKey, rewrite);
   }
@@ -588,6 +612,9 @@ export class Session {
       if (res.kind !== 'response' || res.isError)
         throw new Error(`${method} failed on upstream ${u.id}`);
       const result = nodeValue(res.text, rawGet(res.root, 'result') ?? res.root);
+      if (method === 'tools/list' && !validToolPage(result)) {
+        throw new Error('incomplete tools/list response');
+      }
       if (!isObj(result)) break;
       const list = result[field];
       if (Array.isArray(list)) for (const it of list) if (isObj(it)) items.push(it);
@@ -604,16 +631,35 @@ export class Session {
   private toolCache = new Map<UpstreamConnection, Record<string, unknown>[]>();
   private promptCache = new Map<UpstreamConnection, Record<string, unknown>[]>();
 
+  private invalidateLists(): void {
+    this.listsFresh = false;
+    this.refreshInvalidated = true;
+  }
+
   private async refreshLists(): Promise<void> {
+    // Overlapping discovery requests must not supersede each other's catalog.begin().
+    // A request after list_changed needs a new pass once the old one drains.
+    if (this.listRefresh && this.refreshInvalidated) await this.listRefresh;
+    if (!this.listRefresh) {
+      this.refreshInvalidated = false;
+      this.listRefresh = this.loadLists().finally(() => {
+        this.listRefresh = undefined;
+      });
+    }
+    return this.listRefresh;
+  }
+
+  private async loadLists(): Promise<void> {
     await this.ensureHandshakes();
     const ready = this.upstreams.filter((u) => u.era !== undefined);
     await Promise.all(
       ready.map(async (u) => {
         try {
-          this.toolCache.set(
-            u,
-            'tools' in u.capabilities ? await this.listAll(u, 'tools/list', 'tools') : [],
-          );
+          const accept = this.catalog(u).begin();
+          const tools =
+            'tools' in u.capabilities ? await this.listAll(u, 'tools/list', 'tools') : [];
+          // A notification can still supersede an in-flight list.
+          if (accept({ tools })) this.toolCache.set(u, tools);
           this.promptCache.set(
             u,
             'prompts' in u.capabilities ? await this.listAll(u, 'prompts/list', 'prompts') : [],
@@ -635,7 +681,8 @@ export class Session {
         names: (this.promptCache.get(u) ?? []).map((t) => String(t['name'])),
       })),
     );
-    this.listsFresh = true;
+    // A list_changed arriving while a different list was awaited still needs a refresh.
+    this.listsFresh = !this.refreshInvalidated && ready.every((u) => this.catalog(u).isComplete);
   }
 
   private mergedTools(): Promise<Record<string, unknown>[]> {
@@ -917,6 +964,9 @@ export class Session {
       decision,
     };
     p.toolCall = { event, startedAt: Date.now(), reservation: verdict.reservation };
+    // Bind before the first await. Releasing a pending call must never resolve
+    // an exposed name to a different upstream or definition.
+    const current = decision.effective === 'ask' ? this.catalog(up).bind(upstreamTool) : undefined;
     // Write-ahead: the call is recorded before anything reaches the upstream.
     let recorded = true;
     try {
@@ -945,8 +995,8 @@ export class Session {
       this.blockCall(p, m, 'SW_BLOCKED', decision.reason, decision.matchedRules);
       return;
     }
-    if (decision.effective === 'ask') {
-      const wait = this.awaitApproval(p, m, event, decision);
+    if (current) {
+      const wait = this.awaitApproval(p, m, event, decision, current);
       const tracked = wait.then(
         () => undefined,
         () => undefined,
@@ -959,6 +1009,11 @@ export class Session {
       this.armTimer(p);
     }
     if (this.gone(p)) return;
+    // The catalog can change again while writing approval.resolved.
+    if (current && !current()) {
+      this.blockCall(p, m, 'SW_BLOCKED', STALE_APPROVAL, decision.matchedRules);
+      return;
+    }
     p.forwarded = true;
     if (!up.send(forwardText)) {
       this.finish(p);
@@ -987,6 +1042,7 @@ export class Session {
     m: Extract<Message, { kind: 'request' }>,
     event: ToolCallEvent,
     decision: Decision,
+    current: () => boolean,
   ): Promise<boolean> {
     const approvals = this.opts.approvals;
     if (approvals === undefined) {
@@ -1029,7 +1085,8 @@ export class Session {
       outcome.outcome === 'approved' || (timedOut && this.cfg.approvals.onTimeout === 'allow');
     // Checked before the decision is recorded, so the ledger says the call did not run.
     const late = allowed && this.gone(p);
-    const resolved = await this.writeResolved(event, outcome, allowed && !late);
+    const stale = allowed && !current();
+    const resolved = await this.writeResolved(event, outcome, allowed && !late && !stale);
     if (late || this.gone(p)) {
       if (allowed) {
         this.log.warn(
@@ -1038,7 +1095,7 @@ export class Session {
             approvalId: outcome.approvalId,
             eventId: event.id,
             outcome: outcome.outcome,
-            recordedAs: late ? 'block' : 'allow',
+            recordedAs: late || stale ? 'block' : 'allow',
           },
         );
       }
@@ -1052,6 +1109,10 @@ export class Session {
         'The approval could not be recorded, so the action was not run.',
         [],
       );
+      return false;
+    }
+    if (stale) {
+      this.blockCall(p, m, 'SW_BLOCKED', STALE_APPROVAL, decision.matchedRules);
       return false;
     }
     if (allowed) return true;
@@ -1079,7 +1140,7 @@ export class Session {
 
   /** True once a call has been answered, cancelled, or its session closed (checked across awaits). */
   private gone(p: Pending): boolean {
-    return p.cancelled || this.closed || !this.pending.has(p.clientIdKey);
+    return p.cancelled || this.closed || this.pending.get(p.clientIdKey) !== p;
   }
 
   /** Records an approval decision in the ledger. False if it could not be recorded. */
@@ -1253,13 +1314,14 @@ export class Session {
     up: UpstreamConnection,
     m: Extract<Message, { kind: 'notification' }>,
   ): void {
+    if (m.method === 'notifications/tools/list_changed') this.catalog(up).invalidate();
     const related = this.relatedFor(up, m);
     if (!this.aggregate) {
       this.client.send(m.text, related);
       return;
     }
     if (m.method.endsWith('/list_changed')) {
-      this.listsFresh = false;
+      this.invalidateLists();
       this.client.send(`{"jsonrpc":"2.0","method":${JSON.stringify(m.method)}}`);
       return;
     }
@@ -1289,6 +1351,9 @@ export class Session {
   // ---------------------------------------------------------------- upstream failures
 
   private onUpstreamLost(up: UpstreamConnection, reason: CloseReason): void {
+    this.catalog(up).invalidate();
+    this.catalogs.delete(up);
+    this.invalidateLists();
     const detail =
       reason.kind === 'exit'
         ? `exited (code ${String(reason.code)}, signal ${String(reason.signal)})`
@@ -1332,7 +1397,7 @@ export class Session {
   private async onUpstreamRestarted(up: UpstreamConnection): Promise<void> {
     if (this.aggregate) {
       if (await this.handshake(up, true)) {
-        this.listsFresh = false;
+        this.invalidateLists();
         this.client.send('{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}');
       }
       return;
