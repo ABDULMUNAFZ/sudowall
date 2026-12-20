@@ -144,6 +144,8 @@ export class Session {
   private resourceOwner = new Map<string, UpstreamConnection>();
   private readonly handshakes = new Map<UpstreamConnection, Promise<boolean>>();
   private listsFresh = false;
+  private listRefresh: Promise<void> | undefined;
+  private refreshInvalidated = false;
   private readonly catalogs = new Map<UpstreamConnection, ApprovalCatalog>();
 
   private catalog(up: UpstreamConnection): ApprovalCatalog {
@@ -629,7 +631,25 @@ export class Session {
   private toolCache = new Map<UpstreamConnection, Record<string, unknown>[]>();
   private promptCache = new Map<UpstreamConnection, Record<string, unknown>[]>();
 
+  private invalidateLists(): void {
+    this.listsFresh = false;
+    this.refreshInvalidated = true;
+  }
+
   private async refreshLists(): Promise<void> {
+    // Overlapping discovery requests must not supersede each other's catalog.begin().
+    // A request after list_changed needs a new pass once the old one drains.
+    if (this.listRefresh && this.refreshInvalidated) await this.listRefresh;
+    if (!this.listRefresh) {
+      this.refreshInvalidated = false;
+      this.listRefresh = this.loadLists().finally(() => {
+        this.listRefresh = undefined;
+      });
+    }
+    return this.listRefresh;
+  }
+
+  private async loadLists(): Promise<void> {
     await this.ensureHandshakes();
     const ready = this.upstreams.filter((u) => u.era !== undefined);
     await Promise.all(
@@ -638,7 +658,7 @@ export class Session {
           const accept = this.catalog(u).begin();
           const tools =
             'tools' in u.capabilities ? await this.listAll(u, 'tools/list', 'tools') : [];
-          // A notification or a newer request can supersede an in-flight list.
+          // A notification can still supersede an in-flight list.
           if (accept({ tools })) this.toolCache.set(u, tools);
           this.promptCache.set(
             u,
@@ -662,7 +682,7 @@ export class Session {
       })),
     );
     // A list_changed arriving while a different list was awaited still needs a refresh.
-    this.listsFresh = ready.every((u) => this.catalog(u).isComplete);
+    this.listsFresh = !this.refreshInvalidated && ready.every((u) => this.catalog(u).isComplete);
   }
 
   private mergedTools(): Promise<Record<string, unknown>[]> {
@@ -1301,7 +1321,7 @@ export class Session {
       return;
     }
     if (m.method.endsWith('/list_changed')) {
-      this.listsFresh = false;
+      this.invalidateLists();
       this.client.send(`{"jsonrpc":"2.0","method":${JSON.stringify(m.method)}}`);
       return;
     }
@@ -1333,7 +1353,7 @@ export class Session {
   private onUpstreamLost(up: UpstreamConnection, reason: CloseReason): void {
     this.catalog(up).invalidate();
     this.catalogs.delete(up);
-    this.listsFresh = false;
+    this.invalidateLists();
     const detail =
       reason.kind === 'exit'
         ? `exited (code ${String(reason.code)}, signal ${String(reason.signal)})`
@@ -1377,7 +1397,7 @@ export class Session {
   private async onUpstreamRestarted(up: UpstreamConnection): Promise<void> {
     if (this.aggregate) {
       if (await this.handshake(up, true)) {
-        this.listsFresh = false;
+        this.invalidateLists();
         this.client.send('{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}');
       }
       return;

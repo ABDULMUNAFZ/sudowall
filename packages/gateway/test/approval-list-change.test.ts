@@ -1,6 +1,6 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Event } from '@sudowall/core';
 import { MemorySink } from '../src/sinks.js';
 import type { ApprovalOutcome } from '../src/approvals.js';
@@ -8,7 +8,8 @@ import { CALL, handshake, rawUpstream, readLines, startSession, tempDir } from '
 
 type Mode = 'passthrough' | 'aggregate';
 type Change = 'description' | 'unchanged' | 'key-order' | 'other-tool' | 'other-server';
-type Listing = 'single' | 'echo-last' | 'fail-tail' | 'notify-only' | 'during-write';
+type Listing =
+  'single' | 'echo-last' | 'fail-tail' | 'notify-only' | 'during-write' | 'during-refresh';
 type Tool = { name: string; description: string; inputSchema: unknown };
 
 // Record the decision, then pause its acknowledgement until the new list arrives.
@@ -42,6 +43,7 @@ async function checkDispatch(mode: Mode, change: Change, listing: Listing = 'sin
     decision.resolve({ approvalId: 'held', outcome: 'approved', channel: 'cli' });
   };
   const held = listing === 'during-write' ? new HeldResolution() : undefined;
+  const releaseList = Promise.withResolvers<undefined>();
   const h = startSession(
     { mode: 'enforce', upstreams },
     {
@@ -108,6 +110,21 @@ async function checkDispatch(mode: Mode, change: Change, listing: Listing = 'sin
       approve();
       await held.recorded.promise;
     }
+    if (listing === 'during-refresh') {
+      // Hold the old reply until the client has seen list_changed and requested a fresh list.
+      const up = h.session.upstreams[0];
+      if (!up) throw new Error('missing upstream a');
+      const request = up.request.bind(up);
+      const captured = Promise.withResolvers<undefined>();
+      vi.spyOn(up, 'request').mockImplementationOnce(async (...args) => {
+        const reply = await request(...args);
+        captured.resolve(undefined);
+        await releaseList.promise;
+        return reply;
+      });
+      h.client.push('{"jsonrpc":"2.0","id":6,"method":"tools/list"}');
+      await captured.promise;
+    }
 
     // The test server sends list_changed on demand while echo is waiting, without a sleep.
     const catalogChange = change === 'other-server' ? 'description' : change;
@@ -117,7 +134,12 @@ async function checkDispatch(mode: Mode, change: Change, listing: Listing = 'sin
     );
     await h.client.response('4');
     if (listing !== 'notify-only') {
-      const after = await list(5);
+      const fresh = list(5);
+      if (listing === 'during-refresh') {
+        releaseList.resolve(undefined);
+        await h.client.response('6');
+      }
+      const after = await fresh;
       if (listing !== 'fail-tail') {
         const edited = catalogChange === 'description' || catalogChange === 'other-tool';
         expect(after).toEqual(
@@ -152,6 +174,7 @@ async function checkDispatch(mode: Mode, change: Change, listing: Listing = 'sin
       expect(reply['result']).toMatchObject({ content: [{ type: 'text', text: '{}' }] });
     }
   } finally {
+    releaseList.resolve(undefined);
     held?.release.resolve(undefined);
     decision.resolve({ approvalId: 'held', outcome: 'cancelled', channel: 'cli' });
     try {
@@ -194,4 +217,8 @@ describe.each(['passthrough', 'aggregate'] as const)(
 
 it('keeps approval when another upstream changes its own echo', async () => {
   await checkDispatch('aggregate', 'other-server');
+});
+
+it('refreshes again after a mid-list change and blocks the pending approval', async () => {
+  await checkDispatch('aggregate', 'description', 'during-refresh');
 });

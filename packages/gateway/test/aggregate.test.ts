@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ToolCallEvent } from '@sudowall/core';
 import { FileNameStore, MemoryNameStore } from '../src/namespacing.js';
 import { DECISION_META_KEY } from '../src/session.js';
@@ -33,6 +33,38 @@ const textOf = (r: Record<string, unknown>) =>
   (r['result'] as { content: { text: string }[] }).content[0]?.text;
 
 describe('aggregate mode: namespacing', () => {
+  it('shares discovery when prompts/list overlaps the first tools/list', async () => {
+    h = startSession({ upstreams: [rawUpstream('a'), rawUpstream('b')] });
+    await handshake(h.client);
+    // Keep a duplicate refresh from filling the cache before the first response is checked.
+    const release = Promise.withResolvers<undefined>();
+    const requests = h.session.upstreams.map((up) => {
+      const request = up.request.bind(up);
+      return vi
+        .spyOn(up, 'request')
+        .mockImplementationOnce(request)
+        .mockImplementationOnce(async (...args) => {
+          const reply = await request(...args);
+          await release.promise;
+          return reply;
+        });
+    });
+
+    try {
+      const first = toolNames(h, 2);
+      h.client.push('{"jsonrpc":"2.0","id":3,"method":"prompts/list"}');
+      expect(await first).toEqual(expect.arrayContaining(['a__echo', 'b__echo']));
+    } finally {
+      release.resolve(undefined);
+    }
+    expect((await h.client.response('3'))['result']).toMatchObject({ prompts: [] });
+    for (const request of requests) expect(request).toHaveBeenCalledTimes(1);
+
+    // Sharing ends with the overlapping requests. Later discovery must still hit each server.
+    await toolNames(h, 4);
+    for (const request of requests) expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves unique names alone and prefixes only names offered by more than one upstream', async () => {
     h = startSession({
       upstreams: [rawUpstream('a'), rawUpstream('b', { TOOLS_PREFIX: 'b_' }), rawUpstream('c')],
